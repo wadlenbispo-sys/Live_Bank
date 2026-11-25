@@ -15,10 +15,10 @@ class Cliente:
 
     def converter_para_dicionario(self) -> dict[str, str]:
         return {
-            "nome": self.nome,
-            "cpf": self.cpf,
-            "telefone": self.telefone,
-            "email": self.email
+            "nome": self.__nome,
+            "cpf": self.__cpf,
+            "telefone": self.__telefone,
+            "email": self.__email
         }
 
 
