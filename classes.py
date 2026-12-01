@@ -109,11 +109,11 @@ class Conta(ABC):
         agencia: str = "0001",
         transacoes: list[Transacao] | None = None,
     ):
-        self._numero_da_conta = numero
-        self._cliente = cliente
-        self._agencia = agencia
+        self.numero_da_conta = numero
+        self.cliente = cliente
+        self.agencia = agencia
         self._saldo = float(saldo)
-        self._extrato: list[str] = []
+        self.extrato: list[str] = []
 
         self.transacoes: list[Transacao] = transacoes if transacoes is not None else []
         for t in self.transacoes:
@@ -181,7 +181,7 @@ class Conta(ABC):
         transacoes = [Transacao.de_dicionario(t) for t in dados.get("transacoes", [])]
 
         if dados["tipo"] in ("ContaCorrente", "Conta Corrente"):
-            return ContaCorrente(
+            return contacorrente(
                 numero=dados["numero"],
                 titular=cliente,
                 saldo=dados["saldo"],
@@ -192,7 +192,7 @@ class Conta(ABC):
                 transacoes=transacoes,
             )
         elif dados["tipo"] in ("ContaPoupanca", "Conta Poupança"):
-            return ContaPoupanca(
+            return contapoupanca(
                 numero=dados["numero"],
                 titular=cliente,
                 saldo=dados["saldo"],
@@ -201,8 +201,7 @@ class Conta(ABC):
                 transacoes=transacoes,
             )
         raise ValueError(f"Tipo de conta desconhecido: {dados['tipo']}")
-
-
+    
 class contacorrente(Conta):
     def __init__(
         self,
@@ -316,3 +315,7 @@ class contapoupanca(Conta):
         self.saldo -= valor
         self.registrar_transacao("SAQUE", -valor)
         return {
+            "sucesso": True,
+            "mensagem": "Saque realizado com sucesso!",
+            "novo_saldo": self.saldo_formatado,
+        }
