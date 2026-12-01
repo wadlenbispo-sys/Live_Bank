@@ -16,7 +16,7 @@ Inicie o servidor na pasta do projeto:
 python app.py
 ```
 
-Abra `http://127.0.0.1:5003` no navegador. Os dados ficam salvos em `dados.json`.
+Abra `http://127.0.0.1:5003` no navegador. Os dados ficam salvos em `dados_bancarios.json`.
 
 ## Organizacao
 
