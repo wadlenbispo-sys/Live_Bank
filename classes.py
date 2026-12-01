@@ -288,7 +288,7 @@ class contapoupanca(Conta):
         numero: str,
         titular=None,
         saldo: float = 0.0,
-        taxa_mensal: float = 0.006,
+        taxa_mensal: float = 0.005,
         agencia: str = "0001",
         transacoes: list[Transacao] | None = None,
     ):
