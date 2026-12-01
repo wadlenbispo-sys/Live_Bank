@@ -109,11 +109,11 @@ class Conta(ABC):
         agencia: str = "0001",
         transacoes: list[Transacao] | None = None,
     ):
-        self.numero_da_conta = numero
-        self.cliente = cliente
-        self.agencia = agencia
+        self._numero_da_conta = numero
+        self._cliente = cliente
+        self._agencia = agencia
         self._saldo = float(saldo)
-        self.extrato: list[str] = []
+        self._extrato: list[str] = []
 
         self.transacoes: list[Transacao] = transacoes if transacoes is not None else []
         for t in self.transacoes:
