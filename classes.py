@@ -35,11 +35,11 @@ class Cliente:
 
     def converter_para_dicionario(self) -> dict:
         return {
-            "nome": self.nome,
-            "cpf": self.cpf,
-            "telefone": self.telefone,
-            "email": self.email,
-            "contas": [c.converter_para_dicionario() for c in self.contas],
+            "nome": self.__nome,
+            "cpf": self.__cpf,
+            "telefone": self.__telefone,
+            "email": self.__email,
+            "contas": [conta.converter_para_dicionario() for conta in self.contas],
         }
 
     @classmethod
