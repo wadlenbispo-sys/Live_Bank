@@ -1,6 +1,6 @@
 # Live_Bank
 
-Aplicacao bancaria web com backend em Python/Flask e interface em HTML/CSS.
+Aplicação bancaria web com backend em Python/Flask e interface em HTML/CSS.
 
 ## Executar
 
