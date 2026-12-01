@@ -352,24 +352,25 @@ def operar_conta(numero_conta, operacao):
                  numero_destino = request.form.get("conta_destino", "").strip()
                  conta_destino = dados["contas"].get(numero_destino)
 
-            if not conta_destino:
-               erro("Conta de destino não encontrada.")
-            return redirect(url_for("contas"))
-
             if numero_destino == numero_conta:
                erro("A conta de destino deve ser diferente da conta de origem.")
             return redirect(url_for("contas"))
+        
+        if not conta_destino:
+            erro("Conta de destino não encontrada.")
+        return redirect(url_for("contas"))
 
-            if "deposito" not in PERMISSOES.get(conta_destino.tipo, set()):
-               erro("A conta de destino não aceita transferências.")
-            return redirect(url_for("contas"))
-            resultado = conta.transferir(valor, conta_destino)
-            salvar_dados(dados)
-            ok(resultado["mensagem"])
 
-            except ValueError as e:
-                erro(str(e))
-            return redirect(url_for("contas"))
+        if "deposito" not in PERMISSOES.get(conta_destino.tipo, set()):
+            erro("A conta de destino não aceita transferências.")
+        return redirect(url_for("contas"))
+        resultado = conta.transferir(valor, conta_destino)
+        salvar_dados(dados)
+        ok(resultado["mensagem"])
+
+    except ValueError as e:
+        erro(str(e))
+    return redirect(url_for("contas"))
 
 @app.route("/contas/deletar/<numero_conta>", methods=["POST"])
 def deletar_conta(numero_conta):
@@ -392,26 +393,26 @@ def relatorio():
         for numero, conta in dados["contas"].items()
         if conta.tipo == tipo
       }
-      saldos = [conta.saldo for conta in contas_tipo.values()]
-      saldo_total = round(sum(saldos), 2)
-      registros[tipo] = {
-      "nome": nome,
-      "contas": contas_tipo,
-      "saldo_geral": saldo_total,
-      "maior_saldo": max(saldos, default=0),
-      "menor_saldo": min(saldos, default=0),
-      "media": round(saldo_total / len(saldos), 2) if saldos else 0,
-      }
-      total_geral = round(
-      sum(registro["saldo_geral"] for registro in registros.values()), 2
-      )
-      return render_template(
-      "relatorio.html",
-      clientes=dados["clientes"],
-      agencias=dados["agencias"],
-      registros=registros,
-      total_geral=total_geral,
-      )
+        saldos = [conta.saldo for conta in contas_tipo.values()]
+        saldo_total = round(sum(saldos), 2)
+        registros[tipo] = {
+        "nome": nome,
+        "contas": contas_tipo,
+        "saldo_geral": saldo_total,
+        "maior_saldo": max(saldos, default=0),
+        "menor_saldo": min(saldos, default=0),
+        "media": round(saldo_total / len(saldos), 2) if saldos else 0,
+        }
+        total_geral = round(
+        sum(registro["saldo_geral"] for registro in registros.values()), 2
+        )
+        return render_template(
+        "relatorio.html",
+        clientes=dados["clientes"],
+        agencias=dados["agencias"],
+        registros=registros,
+        total_geral=total_geral,
+        )
 
 if __name__ == "__main__":
     print("Servidor iniciado em http://127.0.0.1:5003")
