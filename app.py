@@ -1,5 +1,6 @@
 import json
 import re
+import shutil
 from pathlib import Path
 from flask import Flask, flash, redirect, render_template, request, url_for
 
@@ -11,10 +12,13 @@ from classes import (
     contapoupanca,
 )
 
+# Este app usa o classes.py sem alterações. Tudo o que as classes não
+# oferecem (transferência, rendimento, resgate, vínculo conta→cliente e
+# gravação do cliente) é feito aqui.
 
 app = Flask(__name__)
 app.secret_key = "troque-por-uma-chave-secreta"
-ARQUIVO = Path(__file__).with_name("dados.json")
+ARQUIVO = Path(__file__).with_name("dados_bancarios.json")
 
 TIPOS_VALIDOS = {
     "corrente": "Conta Corrente",
@@ -36,7 +40,81 @@ TEXTO_OPERACAO = {
     "resgate": "Resgate Total",
 }
 
-AGENCIA_UNICA = Agencia("0001", "Sergipe", "SE")
+CODIGO_AGENCIA = "0001"
+AGENCIA_UNICA = Agencia(CODIGO_AGENCIA, "Agência Única", "", [])
+
+
+# ---------------------------------------------------------------- utilidades
+
+def somente_digitos(texto):
+    return re.sub(r"\D", "", str(texto or ""))
+
+
+def chave_tipo(conta: Conta) -> str:
+    """Converte a classe da conta na chave usada pelo app."""
+    return "corrente" if isinstance(conta, contacorrente) else "poupanca"
+
+
+def cpf_da_conta(conta: Conta) -> str:
+    return conta.cliente.cpf if conta.cliente else ""
+
+
+def visao_conta(conta: Conta) -> dict:
+    """Dados da conta no formato que os templates esperam."""
+    return {
+        "numero": conta.numero,
+        "tipo": chave_tipo(conta),
+        "cliente_cpf": cpf_da_conta(conta),
+        "agencia_codigo": conta.agencia,
+        "saldo": conta.saldo,
+    }
+
+
+def visao_agencias() -> dict:
+    return {CODIGO_AGENCIA: {"codigo": CODIGO_AGENCIA, "nome": AGENCIA_UNICA._nome}}
+
+
+def cliente_para_dicionario(cliente: Cliente) -> dict:
+    return {
+        "nome": cliente.nome,
+        "cpf": cliente.cpf,
+        "telefone": cliente.telefone,
+        "email": cliente.email,
+    }
+
+
+def conta_para_dicionario(conta: Conta) -> dict:
+    dados = conta.converter_para_dicionario()
+    dados["cliente_cpf"] = cpf_da_conta(conta)
+    if isinstance(conta, contapoupanca):
+        dados["taxaRendimento"] = conta.taxa_mensal
+    return dados
+
+
+# --------------------------------------------------------------- persistência
+
+def converter_formato_antigo(lista_agencias: list) -> dict:
+    """Converte o formato antigo (lista de agências com clientes e contas
+    aninhados) para o formato atual (clientes, agencias e contas)."""
+    clientes: dict = {}
+    contas: dict = {}
+    for agencia in lista_agencias:
+        for cli in agencia.get("clientes", []):
+            cpf = somente_digitos(cli.get("cpf"))
+            if not cpf:
+                continue
+            clientes.setdefault(cpf, {
+                "nome": cli.get("nome", ""),
+                "cpf": cpf,
+                "telefone": somente_digitos(cli.get("telefone")),
+                "email": cli.get("email", ""),
+            })
+            for conta in cli.get("contas", []):
+                numero = str(conta.get("numero"))
+                if numero in contas:
+                    continue
+                contas[numero] = {**conta, "cliente_cpf": cpf}
+    return {"clientes": clientes, "agencias": {}, "contas": contas}
 
 
 def carregar_dados() -> dict:
@@ -47,6 +125,15 @@ def carregar_dados() -> dict:
     except json.JSONDecodeError as erro:
         raise ValueError(f"O arquivo {ARQUIVO.name} contém JSON inválido.") from erro
 
+    dados_migrados = False
+    if isinstance(bruto, list):
+        # Formato antigo: guarda uma cópia antes de reescrever o arquivo.
+        copia = ARQUIVO.with_name(ARQUIVO.stem + ".legado.json")
+        if not copia.exists():
+            shutil.copy2(ARQUIVO, copia)
+        bruto = converter_formato_antigo(bruto)
+        dados_migrados = True
+
     if not isinstance(bruto, dict):
         raise ValueError(f"O arquivo {ARQUIVO.name} deve conter um objeto JSON.")
 
@@ -54,29 +141,29 @@ def carregar_dados() -> dict:
         if not isinstance(bruto.get(chave), dict):
             bruto[chave] = {}
 
+    # Cliente.de_dicionario recria contas a partir de "contas"; as contas
+    # ficam na seção própria, então esse campo é ignorado aqui.
     clientes_obj: dict[str, Cliente] = {
-        cpf: Cliente.de_dicionario(dados_cli)
+        cpf: Cliente.de_dicionario({**dados_cli, "contas": []})
         for cpf, dados_cli in bruto["clientes"].items()
     }
 
-    agencias_obj: dict[str, Agencia] = {
-        AGENCIA_UNICA.codigo: AGENCIA_UNICA
-    }
+    agencias_obj: dict[str, Agencia] = {CODIGO_AGENCIA: AGENCIA_UNICA}
+    if bruto["agencias"] != {CODIGO_AGENCIA: AGENCIA_UNICA.converter_para_dicionario()}:
+        dados_migrados = True
 
     contas_obj: dict[str, Conta] = {}
-    dados_migrados = bruto["agencias"] != {
-        AGENCIA_UNICA.codigo: AGENCIA_UNICA.converter_para_dicionario()
-    }
-
     for numero, dados_conta in bruto["contas"].items():
-        if dados_conta.get("agencia_codigo") != AGENCIA_UNICA.codigo:
-            dados_conta["agencia_codigo"] = AGENCIA_UNICA.codigo
+        if dados_conta.get("agencia") != CODIGO_AGENCIA:
+            dados_conta["agencia"] = CODIGO_AGENCIA
             dados_migrados = True
-        if "agencia_cnpj" in dados_conta:
-            del dados_conta["agencia_cnpj"]
-            dados_migrados = True
+        for antiga in ("agencia_codigo", "agencia_cnpj"):
+            if antiga in dados_conta:
+                del dados_conta[antiga]
+                dados_migrados = True
 
-        contas_obj[numero] = Conta.de_dicionario(dados_conta)
+        titular = clientes_obj.get(dados_conta.get("cliente_cpf"))
+        contas_obj[numero] = Conta.de_dicionario(dados_conta, cliente=titular)
 
     dados = {
         "clientes": clientes_obj,
@@ -93,7 +180,7 @@ def carregar_dados() -> dict:
 def salvar_dados(dados: dict) -> None:
     estrutura_json = {
         "clientes": {
-            cpf: cliente.converter_para_dicionario()
+            cpf: cliente_para_dicionario(cliente)
             for cpf, cliente in dados["clientes"].items()
         },
         "agencias": {
@@ -101,7 +188,7 @@ def salvar_dados(dados: dict) -> None:
             for codigo, agencia in dados["agencias"].items()
         },
         "contas": {
-            numero: conta.converter_para_dicionario()
+            numero: conta_para_dicionario(conta)
             for numero, conta in dados["contas"].items()
         },
     }
@@ -111,9 +198,7 @@ def salvar_dados(dados: dict) -> None:
     )
 
 
-def somente_digitos(texto):
-    return re.sub(r"\D", "", texto or "")
-
+# ------------------------------------------------------------------- helpers
 
 def ler_valor():
     try:
@@ -148,15 +233,59 @@ def formatar_cpf(valor):
 @app.template_filter("telefone")
 def formatar_telefone(valor):
     telefone = str(valor)
-    if len(telefone) != 11:
-        return telefone
-    return f"({telefone[:2]}) {telefone[2:7]}-{telefone[7:]}"
+    if len(telefone) == 11:
+        return f"({telefone[:2]}) {telefone[2:7]}-{telefone[7:]}"
+    if len(telefone) == 10:
+        return f"({telefone[:2]}) {telefone[2:6]}-{telefone[6:]}"
+    return telefone
 
 
 @app.template_filter("email")
 def formatar_email(valor):
     return str(valor)
 
+
+# ------------------------------------------------- operações que as classes não têm
+
+def transferir(origem: contacorrente, valor: float, destino: Conta) -> dict:
+    if valor > origem.saldo + origem.limite:
+        raise ValueError("Saldo e limite insuficientes para a transferência.")
+
+    origem.saldo = round(origem.saldo - valor, 2)
+    origem.registrar_transacao("TRANSFERENCIA_ENVIADA", -valor)
+    destino.depositar(valor, "TRANSFERENCIA_RECEBIDA")
+    return {"mensagem": f"Transferência de R$ {valor:.2f} para a conta {destino.numero} realizada!"}
+
+
+def cobrar_tarifa(conta: contacorrente) -> dict:
+    if conta.saldo - conta.tarifa_mensal < -conta.limite:
+        raise ValueError("Saldo e limite insuficientes para cobrar a tarifa.")
+    conta.cobrar_tarifa_mensal()
+    return {"mensagem": f"Tarifa mensal de R$ {conta.tarifa_mensal:.2f} cobrada."}
+
+
+def aplicar_rendimento(conta: contapoupanca, taxa_percentual: float) -> dict:
+    if conta.saldo <= 0:
+        raise ValueError("A conta não tem saldo para render.")
+    rendimento = round(conta.saldo * taxa_percentual / 100, 2)
+    if rendimento <= 0:
+        raise ValueError("O rendimento calculado é menor que R$ 0,01.")
+
+    conta.saldo = round(conta.saldo + rendimento, 2)
+    conta.registrar_transacao("RENDIMENTO", rendimento)
+    return {"mensagem": f"Rendimento de R$ {rendimento:.2f} aplicado."}
+
+
+def resgate_total(conta: contapoupanca) -> dict:
+    if conta.saldo <= 0:
+        raise ValueError("Não há saldo para resgatar.")
+    valor = conta.saldo
+    conta.saldo = 0.0
+    conta.registrar_transacao("RESGATE_TOTAL", -valor)
+    return {"mensagem": f"Resgate total de R$ {valor:.2f} realizado."}
+
+
+# --------------------------------------------------------------------- rotas
 
 @app.route("/")
 @app.route("/dashboard")
@@ -169,10 +298,9 @@ def index():
     }
 
     for conta in dados["contas"].values():
-        resumo = saldos_por_tipo.get(conta.tipo)
-        if resumo is not None:
-            resumo["quantidade"] += 1
-            resumo["saldo"] += conta.saldo
+        resumo = saldos_por_tipo[chave_tipo(conta)]
+        resumo["quantidade"] += 1
+        resumo["saldo"] += conta.saldo
 
     for resumo in saldos_por_tipo.values():
         resumo["saldo"] = round(resumo["saldo"], 2)
@@ -195,11 +323,19 @@ def clientes():
 def cadastrar_cliente():
     nome = request.form.get("nome", "").strip()
     cpf = somente_digitos(request.form.get("cpf"))
-    telefone = request.form.get("telefone", "")
+    telefone = somente_digitos(request.form.get("telefone"))
     email = request.form.get("email", "").strip()
 
     if not nome or not telefone or not email:
-        erro("Preencha nome, telefone e Email.")
+        erro("Preencha nome, telefone e e-mail.")
+        return redirect(url_for("clientes"))
+
+    if len(cpf) != 11:
+        erro("O CPF deve ter 11 dígitos.")
+        return redirect(url_for("clientes"))
+
+    if len(telefone) not in (10, 11):
+        erro("O telefone deve ter DDD e 10 ou 11 dígitos.")
         return redirect(url_for("clientes"))
 
     dados = carregar_dados()
@@ -223,7 +359,7 @@ def deletar_cliente(cpf):
         erro("Cliente não encontrado.")
         return redirect(url_for("clientes"))
 
-    if any(conta.cliente_cpf == cpf for conta in dados["contas"].values()):
+    if any(cpf_da_conta(conta) == cpf for conta in dados["contas"].values()):
         erro("Não é possível excluir: o cliente possui contas.")
         return redirect(url_for("clientes"))
 
@@ -235,11 +371,7 @@ def deletar_cliente(cpf):
 
 @app.route("/agencias")
 def agencias():
-    dados = carregar_dados()
-    return render_template(
-        "agencias.html",
-        agencia=dados["agencias"][AGENCIA_UNICA.codigo],
-    )
+    return render_template("agencias.html", agencia=visao_agencias()[CODIGO_AGENCIA])
 
 
 @app.route("/contas")
@@ -247,9 +379,9 @@ def contas():
     dados = carregar_dados()
     return render_template(
         "contas.html",
-        contas=dados["contas"],
+        contas={numero: visao_conta(c) for numero, c in dados["contas"].items()},
         clientes=dados["clientes"],
-        agencias=dados["agencias"],
+        agencias=visao_agencias(),
         nomes=TIPOS_VALIDOS,
         permissoes=PERMISSOES,
     )
@@ -294,10 +426,15 @@ def cadastrar_conta():
         "corrente": contacorrente,
         "poupanca": contapoupanca,
     }
-    nova_conta = mapa_classes[tipo](numero_conta, cliente_cpf, saldo, agencia_codigo)
+    nova_conta = mapa_classes[tipo](
+        numero=numero_conta,
+        titular=dados["clientes"][cliente_cpf],
+        saldo=0.0,
+        agencia=agencia_codigo,
+    )
 
     if saldo > 0:
-        nova_conta.registrar_transacao("Depósito inicial", saldo)
+        nova_conta.depositar(saldo, "DEPOSITO_INICIAL")
 
     dados["contas"][numero_conta] = nova_conta
     salvar_dados(dados)
@@ -318,20 +455,19 @@ def operar_conta(numero_conta, operacao):
         erro("Conta não encontrada.")
         return redirect(url_for("contas"))
 
-    if operacao not in PERMISSOES.get(conta.tipo, set()):
+    if operacao not in PERMISSOES[chave_tipo(conta)]:
         erro(f"Este tipo de conta não permite {TEXTO_OPERACAO[operacao].lower()}.")
         return redirect(url_for("contas"))
 
     try:
-        if operacao == "tarifa" and isinstance(conta, contacorrente):
-            resultado = conta.cobrar_tarifa_mensal()
+        if operacao == "tarifa":
+            resultado = cobrar_tarifa(conta)
 
-        elif operacao == "resgate" and isinstance(conta, contapoupanca):
-            resultado = conta.resgate_total()
+        elif operacao == "resgate":
+            resultado = resgate_total(conta)
 
-        elif operacao == "pix" and isinstance(conta, contacorrente):
-            chave_pix = request.form.get("chave_pix", "")
-            resultado = conta.cadastrar_chave_pix(chave_pix)
+        elif operacao == "pix":
+            resultado = conta.cadastrar_chave_pix(request.form.get("chave_pix", ""))
 
         else:
             valor = ler_valor()
@@ -343,76 +479,90 @@ def operar_conta(numero_conta, operacao):
                 resultado = conta.sacar(valor)
 
             elif operacao == "deposito":
-                resultado = conta.depositar(valor)
+                conta.depositar(valor)
+                resultado = {"mensagem": "Depósito realizado com sucesso!"}
 
-            elif operacao == "rendimento" and isinstance(conta, contapoupanca):
-                 resultado = conta.aplicar_rendimento(meses=1, taxa_percentual=valor)
+            elif operacao == "rendimento":
+                resultado = aplicar_rendimento(conta, valor)
 
-            elif operacao == "transferencia" and isinstance(conta, contacorrente):
-                 numero_destino = request.form.get("conta_destino", "").strip()
-                 conta_destino = dados["contas"].get(numero_destino)
+            elif operacao == "transferencia":
+                numero_destino = request.form.get("conta_destino", "").strip()
+                conta_destino = dados["contas"].get(numero_destino)
 
-            if numero_destino == numero_conta:
-               erro("A conta de destino deve ser diferente da conta de origem.")
-            return redirect(url_for("contas"))
-        
-        if not conta_destino:
-            erro("Conta de destino não encontrada.")
-        return redirect(url_for("contas"))
+                if not conta_destino:
+                    erro("Conta de destino não encontrada.")
+                    return redirect(url_for("contas"))
 
+                if numero_destino == numero_conta:
+                    erro("A conta de destino deve ser diferente da conta de origem.")
+                    return redirect(url_for("contas"))
 
-        if "deposito" not in PERMISSOES.get(conta_destino.tipo, set()):
-            erro("A conta de destino não aceita transferências.")
-        return redirect(url_for("contas"))
-        resultado = conta.transferir(valor, conta_destino)
+                if "deposito" not in PERMISSOES[chave_tipo(conta_destino)]:
+                    erro("A conta de destino não aceita transferências.")
+                    return redirect(url_for("contas"))
+
+                resultado = transferir(conta, valor, conta_destino)
+
+            else:
+                erro("Operação não permitida.")
+                return redirect(url_for("contas"))
+
         salvar_dados(dados)
         ok(resultado["mensagem"])
 
     except ValueError as e:
         erro(str(e))
+
     return redirect(url_for("contas"))
+
 
 @app.route("/contas/deletar/<numero_conta>", methods=["POST"])
 def deletar_conta(numero_conta):
     dados = carregar_dados()
+
     if numero_conta not in dados["contas"]:
-       erro("Conta não encontrada.")
-    return redirect(url_for("contas"))
+        erro("Conta não encontrada.")
+        return redirect(url_for("contas"))
+
     del dados["contas"][numero_conta]
     salvar_dados(dados)
     ok("Conta removida.")
     return redirect(url_for("contas"))
 
+
 @app.route("/relatorio")
 def relatorio():
     dados = carregar_dados()
     registros = {}
+
     for tipo, nome in TIPOS_VALIDOS.items():
         contas_tipo = {
-        numero: conta
-        for numero, conta in dados["contas"].items()
-        if conta.tipo == tipo
-      }
-        saldos = [conta.saldo for conta in contas_tipo.values()]
-        saldo_total = round(sum(saldos), 2)
-        registros[tipo] = {
-        "nome": nome,
-        "contas": contas_tipo,
-        "saldo_geral": saldo_total,
-        "maior_saldo": max(saldos, default=0),
-        "menor_saldo": min(saldos, default=0),
-        "media": round(saldo_total / len(saldos), 2) if saldos else 0,
+            numero: visao_conta(conta)
+            for numero, conta in dados["contas"].items()
+            if chave_tipo(conta) == tipo
         }
-        total_geral = round(
-        sum(registro["saldo_geral"] for registro in registros.values()), 2
-        )
-        return render_template(
+        saldos = [c["saldo"] for c in contas_tipo.values()]
+        saldo_total = round(sum(saldos), 2)
+
+        registros[tipo] = {
+            "nome": nome,
+            "contas": contas_tipo,
+            "saldo_geral": saldo_total,
+            "maior_saldo": max(saldos, default=0),
+            "menor_saldo": min(saldos, default=0),
+            "media": round(saldo_total / len(saldos), 2) if saldos else 0,
+        }
+
+    total_geral = round(sum(r["saldo_geral"] for r in registros.values()), 2)
+
+    return render_template(
         "relatorio.html",
         clientes=dados["clientes"],
-        agencias=dados["agencias"],
+        agencias=visao_agencias(),
         registros=registros,
         total_geral=total_geral,
-        )
+    )
+
 
 if __name__ == "__main__":
     print("Servidor iniciado em http://127.0.0.1:5003")
