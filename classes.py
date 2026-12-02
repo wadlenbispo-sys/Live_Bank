@@ -56,34 +56,26 @@ class Cliente:
 
 @dataclass
 class Agencia:
-    codigo: str = ""
-    cidade: str = ""
-    estado: str = ""
-    numero: str = ""
-    nome: str = ""
-    endereco: str = ""
-    clientes: list[Cliente] = field(default_factory=list)
+    def __init__(self, numero, nome, endereco, clientes):
+        self._numero = numero
+        self._nome = nome
+        self._endereco = endereco
+        self._clientes = clientes or []
 
-    def __post_init__(self):
-        if self.numero and not self.codigo:
-            self.codigo = self.numero
-        elif self.codigo and not self.numero:
-            self.numero = self.codigo
+    def adicionar_cliente(self, cliente: Cliente):
+        self._clientes.append(cliente)
+    
+    def getClientes(self):
+        return self._clientes
 
     def converter_para_dicionario(self) -> dict:
         dados = {
-            "numero": self.numero,
-            "nome": self.nome,
-            "endereco": self.endereco,
-            "clientes": [cli.converter_para_dicionario() for cli in self.clientes],
+            "numero": self._numero,
+            "nome": self._nome,
+            "endereco": self._endereco,
+            "clientes": [cli.converter_para_dicionario() for cli in self._clientes],
         }
-        # Mantém os campos originais caso estejam preenchidos
-        if self.codigo:
-            dados["codigo"] = self.codigo
-        if self.cidade:
-            dados["cidade"] = self.cidade
-        if self.estado:
-            dados["estado"] = self.estado
+
         return dados
 
     @classmethod
@@ -91,8 +83,6 @@ class Agencia:
         clientes = [Cliente.de_dicionario(cli) for cli in dados.get("clientes", [])]
         return cls(
             codigo=dados.get("codigo", dados.get("numero", "")),
-            cidade=dados.get("cidade", ""),
-            estado=dados.get("estado", ""),
             numero=dados.get("numero", dados.get("codigo", "")),
             nome=dados.get("nome", ""),
             endereco=dados.get("endereco", ""),
