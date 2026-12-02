@@ -61,4 +61,3 @@ tfoot td { border-bottom: 0; font-weight: 600; }
 .vazio { color: var(--muted); margin: 0; }
 .operacoes { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
 .operacoes input { width: 6.5rem; }
-
