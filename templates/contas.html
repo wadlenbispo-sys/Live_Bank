@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block titulo %}Contas{% endblock %}
 {% block conteudo %}
-{% set rotulos = {'saque': 'Sacar', 'deposito': 'Depositar', 'transferencia': 'Transferir', 'rendimento': 'Render (%)'} %}
+{% set rotulos = {
+    'saque': 'Sacar', 'deposito': 'Depositar', 'transferencia': 'Transferir',
+    'rendimento': 'Render (%)', 'pix': 'Cadastrar PIX',
+    'tarifa': 'Cobrar tarifa', 'resgate': 'Resgatar tudo'
+} %}
 <h1>Contas</h1>
 <p class="subtitle">Um cliente pode ter várias contas; cada conta pertence a um único cliente.</p>
 
@@ -16,12 +20,12 @@
         </label>
         <label>Cliente
             <select name="cliente_cpf" required>
-                {% for cpf, c in clientes.items() %}<option value="{{ cpf }}">{{ c.nome }}</option>{% endfor %}
+                {% for cpf, cliente in clientes.items() %}<option value="{{ cpf }}">{{ cliente.nome }}</option>{% endfor %}
             </select>
         </label>
         <label>Agência
             <select name="agencia_codigo" required>
-                {% for codigo, a in agencias.items() %}<option value="{{ codigo }}">{{ a.codigo }} - {{ a.cidade }}/{{ a.estado }}</option>{% endfor %}
+                {% for codigo, agencia in agencias.items() %}<option value="{{ codigo }}">{{ agencia.codigo }}</option>{% endfor %}
             </select>
         </label>
         <label>Nº da conta <input name="numero_conta" required></label>
@@ -54,15 +58,21 @@
                     <td class="num {{ 'negativo' if c.saldo < 0 else 'positivo' }}">{{ c.saldo | moeda }}</td>
                     <td>
                         <form class="operacoes" method="post">
-                            <input name="valor" inputmode="decimal" placeholder="Valor" aria-label="Valor">
+                            {% if 'saque' in permitidas or 'deposito' in permitidas or 'transferencia' in permitidas or 'rendimento' in permitidas %}
+                            <input name="valor" inputmode="decimal" placeholder="Valor" aria-label="Valor da operação na conta {{ numero }}">
+                            {% endif %}
                             {% if 'transferencia' in permitidas %}
                             <input name="conta_destino" placeholder="Conta destino" aria-label="Conta de destino">
                             {% endif %}
-                            {% for op in ['saque', 'deposito', 'transferencia', 'rendimento'] if op in permitidas %}
-                            <button class="secundario" type="submit"
+                            {% if 'pix' in permitidas %}
+                            <input name="chave_pix" placeholder="Chave PIX" aria-label="Chave PIX da conta {{ numero }}">
+                            {% endif %}
+                            {% for op in ['saque', 'deposito', 'transferencia', 'rendimento', 'pix', 'tarifa', 'resgate'] if op in permitidas %}
+                            <button class="secundario" type="submit" formnovalidate
                                     formaction="{{ url_for('operar_conta', numero_conta=numero, operacao=op) }}">{{ rotulos[op] }}</button>
                             {% endfor %}
                             <button class="perigo" type="submit" formnovalidate
+                                    onclick="return confirm('Excluir a conta {{ numero | e }}?');"
                                     formaction="{{ url_for('deletar_conta', numero_conta=numero) }}">Excluir</button>
                         </form>
                     </td>
