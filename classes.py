@@ -35,10 +35,10 @@ class Cliente:
 
     def converter_para_dicionario(self) -> dict:
         return {
-            "nome": self.__nome,
-            "cpf": self.__cpf,
-            "telefone": self.__telefone,
-            "email": self.__email,
+            "nome": self.nome,
+            "cpf": self.cpf,
+            "telefone": self.telefone,
+            "email": self.email,
             "contas": [conta.converter_para_dicionario() for conta in self.contas],
         }
 
@@ -82,7 +82,6 @@ class Agencia:
     def de_dicionario(cls, dados: dict) -> "Agencia":
         clientes = [Cliente.de_dicionario(cli) for cli in dados.get("clientes", [])]
         return cls(
-            codigo=dados.get("codigo", dados.get("numero", "")),
             numero=dados.get("numero", dados.get("codigo", "")),
             nome=dados.get("nome", ""),
             endereco=dados.get("endereco", ""),
@@ -139,7 +138,7 @@ class Conta(ABC):
         self.extrato.append(f"[{data_hora}] {descricao}: R$ {valor:.2f}")
 
         tipo_json = descricao.upper().replace(" ", "_")
-        self.transacoes.append(Transacao(tipo=tipo_json, valor=abs(valor)))
+        self.transacoes.append(Transacao(tipo=tipo_json, valor=float(valor)))
 
     def depositar(self, valor: float, descricao: str = "DEPOSITO") -> dict:
         if valor <= 0:
@@ -296,6 +295,11 @@ class contapoupanca(Conta):
     def tipo(self) -> str:
         return "ContaPoupanca"
 
+    def converter_para_dicionario(self) -> dict:
+        dados = super().converter_para_dicionario()
+        dados["taxaRendimento"] = self.taxa_mensal
+        return dados
+
     def sacar(self, valor: float) -> dict:
         if valor <= 0:
             raise ValueError("Informe um valor positivo para sacar.")
@@ -309,3 +313,4 @@ class contapoupanca(Conta):
             "mensagem": "Saque realizado com sucesso!",
             "novo_saldo": self.saldo_formatado,
         }
+
