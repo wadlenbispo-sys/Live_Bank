@@ -41,7 +41,6 @@ TEXTO_OPERACAO = {
 }
 
 CODIGO_AGENCIA = "0001"
-AGENCIA_UNICA = Agencia(CODIGO_AGENCIA, "Agência Única", "", [])
 
 
 # ---------------------------------------------------------------- utilidades
@@ -71,7 +70,7 @@ def visao_conta(conta: Conta) -> dict:
 
 
 def visao_agencias() -> dict:
-    return {CODIGO_AGENCIA: {"codigo": CODIGO_AGENCIA, "nome": AGENCIA_UNICA._nome}}
+    return {CODIGO_AGENCIA: {"codigo": CODIGO_AGENCIA, "nome": CODIGO_AGENCIA._nome}}
 
 
 def cliente_para_dicionario(cliente: Cliente) -> dict:
@@ -148,8 +147,8 @@ def carregar_dados() -> dict:
         for cpf, dados_cli in bruto["clientes"].items()
     }
 
-    agencias_obj: dict[str, Agencia] = {CODIGO_AGENCIA: AGENCIA_UNICA}
-    if bruto["agencias"] != {CODIGO_AGENCIA: AGENCIA_UNICA.converter_para_dicionario()}:
+    agencias_obj: dict[str, Agencia] = {CODIGO_AGENCIA}
+    if bruto["agencias"] != {CODIGO_AGENCIA.converter_para_dicionario()}:
         dados_migrados = True
 
     contas_obj: dict[str, Conta] = {}
@@ -359,9 +358,7 @@ def deletar_cliente(cpf):
         erro("Cliente não encontrado.")
         return redirect(url_for("clientes"))
 
-    if any(cpf_da_conta(conta) == cpf for conta in dados["contas"].values()):
-        erro("Não é possível excluir: o cliente possui contas.")
-        return redirect(url_for("clientes"))
+
 
     del dados["clientes"][cpf]
     salvar_dados(dados)
@@ -565,5 +562,5 @@ def relatorio():
 
 
 if __name__ == "__main__":
-    print("Servidor iniciado em http://127.0.0.1:5003")
-    app.run(host="127.0.0.1", port=5003, debug=True)
+    print("Servidor iniciado em http://127.0.0.1:5004")
+    app.run(host="127.0.0.1", port=5004, debug=True)
