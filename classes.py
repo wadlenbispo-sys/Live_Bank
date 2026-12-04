@@ -95,7 +95,7 @@ class Conta(ABC):
         numero: str,
         cliente=None,
         saldo: float = 0.0,
-        agencia: str = "0001",
+        agencia: str="0001",
         transacoes: list[Transacao] | None = None,
     ):
         self.numero_da_conta = numero
@@ -198,7 +198,7 @@ class contacorrente(Conta):
         titular=None,
         saldo: float = 0.0,
         limite: float = 500.0,
-        agencia: str = "0001",
+        agencia: str = None,
         tarifa_mensal: float = 29.90,
         chaves_pix: list[str] | None = None,
         transacoes: list[Transacao] | None = None,
@@ -277,7 +277,7 @@ class contapoupanca(Conta):
         titular=None,
         saldo: float = 0.0,
         taxa_mensal: float = 0.005,
-        agencia: str = "0001",
+        agencia: str = None,
         transacoes: list[Transacao] | None = None,
     ):
         super().__init__(numero, titular, saldo, agencia, transacoes)
