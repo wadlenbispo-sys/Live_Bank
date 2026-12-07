@@ -40,7 +40,24 @@ TEXTO_OPERACAO = {
     "resgate": "Resgate Total",
 }
 
-CODIGO_AGENCIA = "0001"
+CODIGOS_AGENCIA = {"0001": {"nome":"Agência Centro", "endereco": "Avenida Brasil, 112"},
+                   "0002": {"nome":"Agência Sul", "endereco": "Avenida Atlântica, 1013"},
+                   "0003": {"nome":"Agência Norte", "endereco": "Avenida Paulista, 581"},
+                   "0004": {"nome":"Agência Leste", "endereco": "Avenida Brasil, 2243"},
+                   "0005": {"nome":"Agência Oeste", "endereco": "Avenida Brasil, 2428"},
+                   "0006": {"nome":"Agência Jardins", "endereco": "Avenida Independência, 140"},
+                   "0007": {"nome":"Agência Bela Vista", "endereco": "Rua Principal, 393"},
+                   "0008": {"nome":"Agência Vila Mariana", "endereco": "Avenida Paulista, 962"},
+                   "0009": {"nome":"Agência Pinheiros", "endereco": "Avenida Getúlio Vargas, 2475"},
+                   "0010": {"nome":"Agência Moema", "endereco": "Rua Principal, 2308"},
+                   "0011": {"nome":"Agência Barra", "endereco": "Avenida Paulista, 2242"},
+                   "0012": {"nome":"Agência Copacabana", "endereco": "Avenida Independência, 912"},
+                   "0013": {"nome":"Agência Savassi", "endereco": "Rua XV de Novembro, 2423"},
+                   "0014": {"nome":"Agência Moinhos", "endereco": "Avenida Atlântica, 36"},
+                   "0015": {"nome":"Agência Batel", "endereco": "Rua das Flores, 1741"}
+                   }
+
+CODIGO_AGENCIA_PADRAO = "0001"
 
 
 # ---------------------------------------------------------------- utilidades
@@ -53,10 +70,8 @@ def chave_tipo(conta: Conta) -> str:
     """Converte a classe da conta na chave usada pelo app."""
     return "corrente" if isinstance(conta, contacorrente) else "poupanca"
 
-
 def cpf_da_conta(conta: Conta) -> str:
     return conta.cliente.cpf if conta.cliente else ""
-
 
 def visao_conta(conta: Conta) -> dict:
     """Dados da conta no formato que os templates esperam."""
@@ -68,9 +83,11 @@ def visao_conta(conta: Conta) -> dict:
         "saldo": conta.saldo,
     }
 
-
 def visao_agencias() -> dict:
-    return {CODIGO_AGENCIA: {"codigo": CODIGO_AGENCIA, "nome": CODIGO_AGENCIA._nome}}
+    return {
+        codigo: {"codigo": codigo, "nome": info["nome"], "endereco": info["endereco"]}
+        for codigo, info in CODIGOS_AGENCIA.items()
+    }
 
 
 def cliente_para_dicionario(cliente: Cliente) -> dict:
@@ -126,12 +143,7 @@ def carregar_dados() -> dict:
 
     dados_migrados = False
     if isinstance(bruto, list):
-        # Formato antigo: guarda uma cópia antes de reescrever o arquivo.
-        copia = ARQUIVO.with_name(ARQUIVO.stem + ".legado.json")
-        if not copia.exists():
-            shutil.copy2(ARQUIVO, copia)
         bruto = converter_formato_antigo(bruto)
-        dados_migrados = True
 
     if not isinstance(bruto, dict):
         raise ValueError(f"O arquivo {ARQUIVO.name} deve conter um objeto JSON.")
@@ -147,19 +159,26 @@ def carregar_dados() -> dict:
         for cpf, dados_cli in bruto["clientes"].items()
     }
 
-    agencias_obj: dict[str, Agencia] = {CODIGO_AGENCIA}
-    if bruto["agencias"] != {CODIGO_AGENCIA.converter_para_dicionario()}:
+    # ajuste os argumentos ao __init__ real de Agencia
+    agencias_obj: dict[str, Agencia] = {
+    codigo: Agencia(codigo, info["nome"], info["endereco"], [])
+    for codigo, info in CODIGOS_AGENCIA.items()
+}
+
+    esperado = {c: a.converter_para_dicionario() for c, a in agencias_obj.items()}
+    if bruto["agencias"] != esperado:
         dados_migrados = True
 
     contas_obj: dict[str, Conta] = {}
     for numero, dados_conta in bruto["contas"].items():
-        if dados_conta.get("agencia") != CODIGO_AGENCIA:
-            dados_conta["agencia"] = CODIGO_AGENCIA
-            dados_migrados = True
         for antiga in ("agencia_codigo", "agencia_cnpj"):
             if antiga in dados_conta:
                 del dados_conta[antiga]
                 dados_migrados = True
+
+        if dados_conta.get("agencia") not in CODIGOS_AGENCIA:
+            dados_conta["agencia"] = CODIGO_AGENCIA_PADRAO
+            dados_migrados = True
 
         titular = clientes_obj.get(dados_conta.get("cliente_cpf"))
         contas_obj[numero] = Conta.de_dicionario(dados_conta, cliente=titular)
@@ -171,31 +190,49 @@ def carregar_dados() -> dict:
     }
 
     if dados_migrados and ARQUIVO.exists():
+        if len(contas_obj) != len(bruto["contas"]) or len(clientes_obj) != len(bruto["clientes"]):
+            raise RuntimeError("Falha ao carregar: contas/clientes foram perdidos. Nada foi gravado.")
         salvar_dados(dados)
 
     return dados
 
-
 def salvar_dados(dados: dict) -> None:
-    estrutura_json = {
-        "clientes": {
-            cpf: cliente_para_dicionario(cliente)
-            for cpf, cliente in dados["clientes"].items()
-        },
-        "agencias": {
-            codigo: agencia.converter_para_dicionario()
-            for codigo, agencia in dados["agencias"].items()
-        },
-        "contas": {
-            numero: conta_para_dicionario(conta)
-            for numero, conta in dados["contas"].items()
-        },
-    }
+    agencias_json = {}
+    for codigo, agencia in dados["agencias"].items():
+        d = agencia.converter_para_dicionario()
+        d["clientes"] = []
+        agencias_json[codigo] = d
+
+    # codigo da agência -> cpf -> cliente com suas contas
+    agrupado = {codigo: {} for codigo in agencias_json}
+
+    for conta in dados["contas"].values():
+        cpf = cpf_da_conta(conta)
+        cliente = dados["clientes"].get(cpf)
+        if cliente is None:
+            continue
+        codigo = conta.agencia if conta.agencia in agrupado else CODIGO_AGENCIA_PADRAO
+        entrada = agrupado[codigo].setdefault(
+            cpf, {**cliente_para_dicionario(cliente), "contas": []}
+        )
+        conta_dict = conta_para_dicionario(conta)
+        conta_dict.pop("cliente_cpf", None)   # no formato aninhado o vínculo é a posição
+        entrada["contas"].append(conta_dict)
+
+    # clientes sem conta ficam na agência padrão
+    for cpf, cliente in dados["clientes"].items():
+        if not any(cpf in clientes for clientes in agrupado.values()):
+            agrupado[CODIGO_AGENCIA_PADRAO][cpf] = {
+                **cliente_para_dicionario(cliente), "contas": []
+            }
+
+    for codigo, clientes in agrupado.items():
+        agencias_json[codigo]["clientes"] = list(clientes.values())
+
     ARQUIVO.write_text(
-        json.dumps(estrutura_json, indent=2, ensure_ascii=False) + "\n",
+        json.dumps(list(agencias_json.values()), indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
-
 
 # ------------------------------------------------------------------- helpers
 
@@ -247,10 +284,10 @@ def formatar_email(valor):
 # ------------------------------------------------- operações que as classes não têm
 
 def transferir(origem: contacorrente, valor: float, destino: Conta) -> dict:
-    if valor > origem.saldo + origem.limite:
+    if valor > origem._saldo + origem.__limite:
         raise ValueError("Saldo e limite insuficientes para a transferência.")
 
-    origem.saldo = round(origem.saldo - valor, 2)
+    origem._saldo = round(origem._saldo - valor, 2)
     origem.registrar_transacao("TRANSFERENCIA_ENVIADA", -valor)
     destino.depositar(valor, "TRANSFERENCIA_RECEBIDA")
     return {"mensagem": f"Transferência de R$ {valor:.2f} para a conta {destino.numero} realizada!"}
@@ -299,10 +336,15 @@ def index():
     for conta in dados["contas"].values():
         resumo = saldos_por_tipo[chave_tipo(conta)]
         resumo["quantidade"] += 1
-        resumo["saldo"] += conta.saldo
+        resumo["saldo"] += conta._saldo
 
     for resumo in saldos_por_tipo.values():
         resumo["saldo"] = round(resumo["saldo"], 2)
+        resumo["media"] = (
+        round(resumo["saldo"] / resumo["quantidade"], 2)
+        if resumo["quantidade"] > 0
+        else 0.0
+        )
 
     return render_template(
         "index.html",
@@ -354,11 +396,9 @@ def cadastrar_cliente():
 @app.route("/clientes/deletar/<cpf>", methods=["POST"])
 def deletar_cliente(cpf):
     dados = carregar_dados()
-    if cpf not in dados["clientes"]:
-        erro("Cliente não encontrado.")
+    if any(cpf_da_conta(c) == cpf for c in dados["contas"].values()):
+        erro("Cliente possui contas. Remova as contas antes.")
         return redirect(url_for("clientes"))
-
-
 
     del dados["clientes"][cpf]
     salvar_dados(dados)
@@ -368,8 +408,7 @@ def deletar_cliente(cpf):
 
 @app.route("/agencias")
 def agencias():
-    return render_template("agencias.html", agencia=visao_agencias()[CODIGO_AGENCIA])
-
+    return render_template("agencias.html", agencias=visao_agencias())
 
 @app.route("/contas")
 def contas():
@@ -551,6 +590,9 @@ def relatorio():
         }
 
     total_geral = round(sum(r["saldo_geral"] for r in registros.values()), 2)
+    todos_saldos = [
+        c["saldo"] for r in registros.values() for c in r["contas"].values()
+    ]
 
     return render_template(
         "relatorio.html",
@@ -558,6 +600,10 @@ def relatorio():
         agencias=visao_agencias(),
         registros=registros,
         total_geral=total_geral,
+        total_contas=len(todos_saldos),
+        maior_geral=max(todos_saldos, default=0),
+        menor_geral=min(todos_saldos, default=0),
+        media_geral=round(total_geral / len(todos_saldos), 2) if todos_saldos else 0,
     )
 
 
