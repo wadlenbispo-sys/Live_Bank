@@ -313,4 +313,3 @@ class contapoupanca(Conta):
             "mensagem": "Saque realizado com sucesso!",
             "novo_saldo": self.saldo_formatado,
         }
-
