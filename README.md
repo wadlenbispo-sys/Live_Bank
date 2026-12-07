@@ -16,7 +16,7 @@ Inicie o servidor na pasta do projeto:
 python app.py
 ```
 
-Abra `http://127.0.0.1:5003` no navegador. Os dados ficam salvos em `dados_bancarios.json`.
+Abra `http://127.0.0.1:5004` no navegador. Os dados ficam salvos em `dados_bancarios.json`.
 
 ## Organizacao
 
@@ -25,6 +25,6 @@ Abra `http://127.0.0.1:5003` no navegador. Os dados ficam salvos em `dados_banca
 - `templates/`: paginas HTML.
 - `static/css/style.css`: estilos da interface.
 
-O sistema possui uma única agência: código `0001`, em Sergipe/SE. Todas as contas são vinculadas a ela.
+O sistema possui um código agência padrão: código `0001`, em Sergipe/SE. Todas as contas são vinculadas a ela.
 
 Um cliente pode ter várias contas, mas cada conta pertence a um único cliente.
