@@ -1,44 +1,23 @@
 {% extends "base.html" %}
-{% block titulo %}Dashboard{% endblock %}
+{% block titulo %}Início - Live Bank{% endblock %}
+
 {% block conteudo %}
-<h1>Dashboard</h1>
-<p class="subtitle">Resumo de clientes, agências e contas.</p>
+<section class="hero">
+  <h1>Live Bank</h1>
+  <p>Oi! Seja bem-vindo ao Live Bank! Aqui você pode gerenciar todos os seus clientes e contas de forma simples e eficiente.</p>
+</section>
 
-<dl class="totais">
-    <div class="total"><dt>Clientes</dt><dd><a href="{{ url_for('clientes') }}">{{ total_clientes }}</a></dd></div>
-    <div class="total"><dt>Agências</dt><dd><a href="{{ url_for('agencias') }}">{{ total_agencias }}</a></dd></div>
-    <div class="total"><dt>Contas</dt><dd><a href="{{ url_for('contas') }}">{{ total_contas }}</a></dd></div>
-</dl>
-
-<section class="painel" aria-labelledby="titulo-saldos">
-    <h2 id="titulo-saldos">Saldos por tipo de conta</h2>
-    {% if saldos_por_tipo %}
-    <div class="tabela-wrap">
-        <table>
-            <thead>
-                <tr><th scope="col">Tipo</th><th scope="col" class="num">Contas</th><th scope="col" class="num">Saldo</th></tr>
-            </thead>
-            <tbody>
-                {% for tipo, info in saldos_por_tipo.items() %}
-                <tr>
-                    <th scope="row">{{ info.nome }}</th>
-                    <td class="num">{{ info.quantidade }}</td>
-                    <td class="num {{ 'negativo' if info.saldo < 0 else 'positivo' }}">{{ info.saldo | moeda }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-            <tfoot>
-                {% set saldo_total = saldos_por_tipo.values() | sum(attribute='saldo') %}
-                <tr>
-                    <td>Total</td>
-                    <td class="num">{{ saldos_por_tipo.values() | sum(attribute='quantidade') }}</td>
-                    <td class="num {{ 'negativo' if saldo_total < 0 else 'positivo' }}">{{ saldo_total | moeda }}</td>
-                </tr>
-            </tfoot>
-        </table>
-    </div>
-    {% else %}
-    <p class="vazio">Nenhuma conta cadastrada ainda.</p>
-    {% endif %}
+<section class="guia">
+  <h2>Como usar o programa</h2>
+  <ol>
+    <li><strong>Cadastre os clientes.</strong> Abra <em>Clientes</em> e preencha nome, CPF (11 dígitos), telefone com DDD e e-mail.</li>
+    <li><strong>Consulte as agências.</strong> Em <em>Agências</em> estão as unidades disponíveis para vincular às contas.</li>
+    <li><strong>Abra uma conta.</strong> Em <em>Contas</em>, use "Cadastrar nova conta": escolha o tipo (corrente ou poupança), o cliente, a agência, informe o número da conta e, se quiser, o saldo inicial.</li>
+    <li><strong>Faça operações.</strong> Na tabela de contas há depósito e saque para todas; transferência, PIX e cobrança de tarifa para contas correntes; rendimento e resgate total para contas poupança.</li>
+    <li><strong>Acompanhe os resultados.</strong> Volte a este painel para ver os totais, ou abra <em>Relatório</em> para os saldos detalhados por tipo.</li>
+  </ol>
+  <div class="dica">
+    <strong>Dicas:</strong> use vírgula ou ponto nos valores (ex.: 150,50). Para excluir uma conta ou cliente, use o botão de exclusão da respectiva tela; a ação não pode ser desfeita.
+  </div>
 </section>
 {% endblock %}

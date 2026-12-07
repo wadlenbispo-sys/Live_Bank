@@ -1,78 +1,120 @@
 {% extends "base.html" %}
-{% block titulo %}Contas{% endblock %}
+{% block titulo %}Contas - Live Bank{% endblock %}
+
 {% block conteudo %}
-{% set rotulos = {'saque': 'Sacar', 'deposito': 'Depositar', 'transferencia': 'Transferir', 'rendimento': 'Render (%)'} %}
 <h1>Contas</h1>
-<p class="subtitle">Abra contas e faça operações conforme o tipo de cada uma.</p>
 
-<section class="painel" aria-labelledby="nova-conta">
-    <h2 id="nova-conta">Nova conta</h2>
-    {% if clientes and agencias %}
-    <form class="campos" method="post" action="{{ url_for('cadastrar_conta') }}">
-        <label>Tipo
-            <select name="tipo" required>
-                {% for chave, nome in nomes.items() %}<option value="{{ chave }}">{{ nome }}</option>{% endfor %}
-            </select>
-        </label>
-        <label>Cliente
-            <select name="cliente_cpf" required>
-                {% for cpf, c in clientes.items() %}<option value="{{ cpf }}">{{ c.nome }}</option>{% endfor %}
-            </select>
-        </label>
-        <label>Agência
-            <select name="agencia_cnpj" required>
-                {% for cnpj, a in agencias.items() %}<option value="{{ cnpj }}">{{ a.codigo }} - {{ a.cidade }}/{{ a.estado }}</option>{% endfor %}
-            </select>
-        </label>
-        <label>Nº da conta <input name="numero_conta" required></label>
-        <label>Saldo inicial <input name="saldo_inicial" inputmode="decimal" placeholder="0,00"></label>
-        <button type="submit">Cadastrar conta</button>
-    </form>
-    {% else %}
-    <p class="vazio">
-        Antes de abrir uma conta, cadastre
-        {% if not clientes %}um <a href="{{ url_for('clientes') }}">cliente</a>{% endif %}
-        {% if not clientes and not agencias %} e {% endif %}
-        {% if not agencias %}uma <a href="{{ url_for('agencias') }}">agência</a>{% endif %}.
-    </p>
-    {% endif %}
-</section>
+<details class="card" style="margin-bottom:24px">
+  <summary><strong>Cadastrar nova conta</strong></summary>
+  <form method="post" action="{{ url_for('cadastrar_conta') }}" class="form-grid">
+    <label>Tipo
+      <select name="tipo" required>
+        {% for chave, nome in nomes.items() %}
+          <option value="{{ chave }}">{{ nome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Cliente
+      <select name="cliente_cpf" required>
+        {% for cpf, cli in clientes.items() %}
+          <option value="{{ cpf }}">{{ cli.nome }} - {{ cpf|cpf }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Agência
+      <select name="agencia_codigo" required>
+        {% for codigo, ag in agencias.items() %}
+          <option value="{{ codigo }}">{{ codigo }} - {{ ag.nome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Número da conta
+      <input type="text" name="numero_conta" required>
+    </label>
+    <label>Saldo inicial
+      <input type="text" name="saldo_inicial" value="0">
+    </label>
+    <button type="submit">Cadastrar</button>
+  </form>
+</details>
 
-<section class="painel" aria-labelledby="lista-contas">
-    <h2 id="lista-contas">Contas cadastradas</h2>
-    {% if contas %}
-    <div class="tabela-wrap">
-        <table>
-            <thead><tr><th>Nº</th><th>Tipo</th><th>Cliente</th><th class="num">Saldo</th><th>Operações</th></tr></thead>
-            <tbody>
-                {% for numero, c in contas.items() %}
-                {% set permitidas = permissoes.get(c.tipo, []) %}
-                <tr>
-                    <td>{{ numero }}</td>
-                    <td>{{ nomes.get(c.tipo, c.tipo) }}</td>
-                    <td>{{ clientes[c.cliente_cpf].nome if c.cliente_cpf in clientes else c.cliente_cpf }}</td>
-                    <td class="num {{ 'negativo' if c.saldo < 0 else 'positivo' }}">{{ c.saldo | moeda }}</td>
-                    <td>
-                        <form class="operacoes" method="post">
-                            <input name="valor" inputmode="decimal" placeholder="Valor" aria-label="Valor">
-                            {% if 'transferencia' in permitidas %}
-                            <input name="conta_destino" placeholder="Conta destino" aria-label="Conta de destino">
-                            {% endif %}
-                            {% for op in ['saque', 'deposito', 'transferencia', 'rendimento'] if op in permitidas %}
-                            <button class="secundario" type="submit"
-                                    formaction="{{ url_for('operar_conta', numero_conta=numero, operacao=op) }}">{{ rotulos[op] }}</button>
-                            {% endfor %}
-                            <button class="perigo" type="submit" formnovalidate
-                                    formaction="{{ url_for('deletar_conta', numero_conta=numero) }}">Excluir</button>
-                        </form>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% else %}
-    <p class="vazio">Nenhuma conta cadastrada.</p>
-    {% endif %}
-</section>
+{% if contas %}
+<table>
+  <thead>
+    <tr>
+      <th>Número</th><th>Tipo</th><th>Titular</th>
+      <th>Agência</th><th>Saldo</th><th>Operações</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for numero, c in contas.items() %}
+    {% set perms = permissoes[c.tipo] %}
+    <tr>
+      <td>{{ numero }}</td>
+      <td>{{ nomes[c.tipo] }}</td>
+      <td>
+        {% if c.cliente_cpf in clientes %}{{ clientes[c.cliente_cpf].nome }}{% else %}-{% endif %}
+      </td>
+      <td>{{ c.agencia_codigo }}</td>
+      <td>{{ c.saldo|moeda }}</td>
+      <td>
+        {% if "deposito" in perms %}
+        <form method="post" action="{{ url_for('operar_conta', numero_conta=numero, operacao='deposito') }}" class="op">
+          <input type="text" name="valor" placeholder="Valor" required>
+          <button type="submit">Depositar</button>
+        </form>
+        {% endif %}
+
+        {% if "saque" in perms %}
+        <form method="post" action="{{ url_for('operar_conta', numero_conta=numero, operacao='saque') }}" class="op">
+          <input type="text" name="valor" placeholder="Valor" required>
+          <button type="submit">Sacar</button>
+        </form>
+        {% endif %}
+
+        {% if "transferencia" in perms %}
+        <form method="post" action="{{ url_for('operar_conta', numero_conta=numero, operacao='transferencia') }}" class="op">
+          <input type="text" name="conta_destino" placeholder="Conta destino" required>
+          <input type="text" name="valor" placeholder="Valor" required>
+          <button type="submit">Transferir</button>
+        </form>
+        {% endif %}
+
+        {% if "pix" in perms %}
+        <form method="post" action="{{ url_for('operar_conta', numero_conta=numero, operacao='pix') }}" class="op">
+          <input type="text" name="chave_pix" placeholder="Chave PIX" required>
+          <button type="submit">Cadastrar PIX</button>
+        </form>
+        {% endif %}
+
+        {% if "rendimento" in perms %}
+        <form method="post" action="{{ url_for('operar_conta', numero_conta=numero, operacao='rendimento') }}" class="op">
+          <input type="text" name="valor" placeholder="Taxa (%)" required>
+          <button type="submit">Aplicar rendimento</button>
+        </form>
+        {% endif %}
+
+        {% if "tarifa" in perms %}
+        <form method="post" action="{{ url_for('operar_conta', numero_conta=numero, operacao='tarifa') }}" class="op">
+          <button type="submit">Cobrar tarifa</button>
+        </form>
+        {% endif %}
+
+        {% if "resgate" in perms %}
+        <form method="post" action="{{ url_for('operar_conta', numero_conta=numero, operacao='resgate') }}" class="op">
+          <button type="submit">Resgate total</button>
+        </form>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('deletar_conta', numero_conta=numero) }}" class="op">
+          <button type="submit" class="perigo">Excluir</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="vazio">Nenhuma conta encontrada.</p>
+{% endif %}
 {% endblock %}
