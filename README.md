@@ -21,7 +21,7 @@ Abra `http://127.0.0.1:5004` no navegador. Os dados ficam salvos em `dados_banca
 ## Organizacao
 
 - `app.py`: rotas Flask, validacoes e persistencia.
-- `classes.py`: classes de dominio, incluindo `Cliente`, `Agencia` e os tipos de conta.
+- `classes.py`: classes de dominio, incluindo `Cliente`, `Agencia` e os tipos de conta `Contapoupança` e `Contacorrente`.
 - `templates/`: paginas HTML.
 - `static/css/style.css`: estilos da interface.
 
