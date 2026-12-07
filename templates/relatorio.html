@@ -1,52 +1,78 @@
 {% extends "base.html" %}
-{% block titulo %}Relatório Bancário{% endblock %}
+{% block titulo %}Relatório - Live Bank{% endblock %}
+
 {% block conteudo %}
-<h1>Relatório Bancário</h1>
-<p class="subtitle">Saldos por tipo de conta. Total geral: <strong>{{ total_geral | moeda }}</strong></p>
-
-<section class="painel" aria-labelledby="resumo">
-    <h2 id="resumo">Resumo</h2>
-    <div class="tabela-wrap">
-        <table>
-            <thead>
-                <tr><th>Tipo</th><th class="num">Contas</th><th class="num">Total</th>
-                    <th class="num">Maior</th><th class="num">Menor</th><th class="num">Média</th></tr>
-            </thead>
-            <tbody>
-                {% for chave, r in registros.items() %}
-                <tr>
-                    <th scope="row">{{ r.nome }}</th>
-                    <td class="num">{{ r.contas | length }}</td>
-                    <td class="num">{{ r.saldo_geral | moeda }}</td>
-                    <td class="num">{{ r.maior_saldo | moeda }}</td>
-                    <td class="num">{{ r.menor_saldo | moeda }}</td>
-                    <td class="num">{{ r.media | moeda }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+<section class="hero">
+  <h1>Relatório</h1>
+  <p>Resumo geral e detalhamento das contas por tipo.</p>
 </section>
 
-{% for chave, r in registros.items() if r.contas %}
-<section class="painel" aria-labelledby="tipo-{{ chave }}">
-    <h2 id="tipo-{{ chave }}">{{ r.nome }}</h2>
-    <div class="tabela-wrap">
-        <table>
-            <thead><tr><th>Nº</th><th>Cliente</th><th>Agência</th><th class="num">Saldo</th></tr></thead>
-            <tbody>
-                {% for numero, c in r.contas.items() %}
-                <tr>
-                    <td>{{ numero }}</td>
-                    <td>{{ clientes[c.cliente_cpf].nome if c.cliente_cpf in clientes else c.cliente_cpf }}</td>
-                    <td>{{ agencias[c.agencia_codigo].codigo if c.agencia_codigo in agencias else c.agencia_codigo }}</td>
-                    <td class="num">{{ c.saldo | moeda }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</section>
+<h2 class="centro">Resumo geral</h2>
+<div class="cards">
+  <div class="card"><h3>Total de contas</h3><div class="valor">{{ total_contas }}</div></div>
+  <div class="card"><h3>Contas correntes</h3><div class="valor">{{ registros.corrente.contas|length }}</div></div>
+  <div class="card"><h3>Contas poupança</h3><div class="valor">{{ registros.poupanca.contas|length }}</div></div>
+  <div class="card"><h3>Saldo total</h3><div class="valor">{{ total_geral|moeda }}</div></div>
+  <div class="card"><h3>Maior saldo</h3><div class="valor">{{ maior_geral|moeda }}</div></div>
+  <div class="card"><h3>Menor saldo</h3><div class="valor">{{ menor_geral|moeda }}</div></div>
+  <div class="card"><h3>Saldo médio</h3><div class="valor">{{ media_geral|moeda }}</div></div>
+</div>
+
+<h2 class="centro">Resumo por tipo de conta</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Tipo</th><th>Contas</th><th>Saldo total</th>
+      <th>Maior saldo</th><th>Menor saldo</th><th>Saldo médio</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for chave, r in registros.items() %}
+    <tr>
+      <td>{{ r.nome }}</td>
+      <td>{{ r.contas|length }}</td>
+      <td>{{ r.saldo_geral|moeda }}</td>
+      <td>{{ r.maior_saldo|moeda }}</td>
+      <td>{{ r.menor_saldo|moeda }}</td>
+      <td>{{ r.media|moeda }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% for chave, r in registros.items() %}
+<h2 style="margin-top:32px">{{ r.nome }}</h2>
+{% if r.contas %}
+<table>
+  <thead>
+    <tr><th>Número</th><th>Titular</th><th>CPF</th><th>Agência</th><th>Saldo</th></tr>
+  </thead>
+  <tbody>
+    {% for numero, c in r.contas.items() %}
+    <tr>
+      <td>{{ numero }}</td>
+      <td>{% if c.cliente_cpf in clientes %}{{ clientes[c.cliente_cpf].nome }}{% else %}-{% endif %}</td>
+      <td>{% if c.cliente_cpf %}{{ c.cliente_cpf|cpf }}{% else %}-{% endif %}</td>
+      <td>
+        {% if c.agencia_codigo in agencias %}
+          {{ c.agencia_codigo }} - {{ agencias[c.agencia_codigo].nome }}
+        {% else %}
+          {{ c.agencia_codigo }}
+        {% endif %}
+      </td>
+      <td>{{ c.saldo|moeda }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <th colspan="4">Total de {{ r.nome|lower }}</th>
+      <th>{{ r.saldo_geral|moeda }}</th>
+    </tr>
+  </tfoot>
+</table>
+{% else %}
+<p class="vazio">Nenhuma conta deste tipo.</p>
+{% endif %}
 {% endfor %}
 {% endblock %}
-
