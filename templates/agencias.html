@@ -9,12 +9,15 @@
     <div class="tabela-wrap">
         <table>
             <thead>
-                <tr><th scope="col">Código</th></tr>
+                <tr><th scope="col">Código</th><th scope="col">Endereco</th></tr>
             </thead>
             <tbody>
-                <tr>
-                    <td>{{ agencia.codigo }}</td>
-                </tr>
+                {% for codigo, ag in agencias.items() %}
+                    <tr>
+                        <td>{{ codigo }}</td>
+                        <td>{{ ag.nome }}</td>
+                    </tr>
+                {% endfor %}
             </tbody>
         </table>
     </div>
