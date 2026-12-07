@@ -284,7 +284,7 @@ def formatar_email(valor):
 # ------------------------------------------------- operações que as classes não têm
 
 def transferir(origem: contacorrente, valor: float, destino: Conta) -> dict:
-    if valor > origem._saldo + origem.__limite:
+    if valor > origem._saldo + origem.limite:
         raise ValueError("Saldo e limite insuficientes para a transferência.")
 
     origem._saldo = round(origem._saldo - valor, 2)
