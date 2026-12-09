@@ -42,5 +42,15 @@
     <p class="vazio">Nenhum cliente cadastrado. Use o formulário acima para criar o primeiro.</p>
     {% endif %}
 </section>
+<section class="painel" aria-labelledby="resumo-grafico">
+    <h2 id="resumo-grafico">Resumo financeiro dos clientes</h2>
+    {% if grafico_clientes %}
+        <div class="grafico-wrap" style="width: 100%; overflow-x: auto;">
+            {{ grafico_clientes | safe }}
+        </div>
+    {% else %}
+        <p class="vazio">Cadastre clientes e contas para visualizar os gráficos.</p>
+    {% endif %}
+</section>
 {% endblock %}
 
