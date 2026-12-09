@@ -276,20 +276,20 @@ class contapoupanca(Conta):
         numero: str,
         titular=None,
         saldo: float = 0.0,
-        taxa_mensal: float = 0.005,
+        taxa_rendimento: float = 0.005,
         agencia: str = None,
         transacoes: list[Transacao] | None = None,
     ):
         super().__init__(numero, titular, saldo, agencia, transacoes)
-        self.taxa_mensal = float(taxa_mensal)
+        self._rendimento = float(taxa_mensal)
 
     @property
     def taxa_rendimento(self) -> float:
-        return self.taxa_mensal
+        return self._rendimento
 
     @taxa_rendimento.setter
     def taxa_rendimento(self, valor: float):
-        self.taxa_mensal = float(valor)
+        self._rendimento = float(valor)
 
     @property
     def tipo(self) -> str:
@@ -297,7 +297,7 @@ class contapoupanca(Conta):
 
     def converter_para_dicionario(self) -> dict:
         dados = super().converter_para_dicionario()
-        dados["taxaRendimento"] = self.taxa_mensal
+        dados["taxaRendimento"] = self._rendimento
         return dados
 
     def sacar(self, valor: float) -> dict:
