@@ -357,7 +357,9 @@ def index():
 
 @app.route("/clientes")
 def clientes():
-    return render_template("clientes.html", clientes=carregar_dados()["clientes"])
+    dados = carregar_dados()
+    grafico_clientes = gerar_graficos_saldos_gerais(dados["contas"])
+    return render_template("clientes.html", clientes=carregar_dados()["clientes"], grafico_clientes=grafico_clientes)
 
 
 @app.route("/clientes/cadastrar", methods=["POST"])
