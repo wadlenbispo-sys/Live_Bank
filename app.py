@@ -3,6 +3,9 @@ import re
 import shutil
 from pathlib import Path
 from flask import Flask, flash, redirect, render_template, request, url_for
+import pandas as pd
+import plotly.express as px
+
 
 from classes import (
     Agencia,
@@ -105,7 +108,113 @@ def conta_para_dicionario(conta: Conta) -> dict:
     if isinstance(conta, contapoupanca):
         dados["taxaRendimento"] = conta.taxa_mensal
     return dados
+def carregar_historico() -> list:
+    try:
+        return json.loads(ARQUIVO_HISTORICO.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
 
+
+def registrar_transacao(numero_conta: str, tipo_op: str, valor: float) -> None:
+    """Grava cada operação financeira com data para alimentar os gráficos."""
+    historico = carregar_historico()
+    historico.append({
+        "data": datetime.now().strftime("%Y-%m-%d"),
+        "conta": str(numero_conta),
+        "tipo": tipo_op,  # 'deposito', 'saque', 'rendimento', 'tarifa', 'resgate'
+        "valor": float(valor),
+    })
+    ARQUIVO_HISTORICO.write_text(
+        json.dumps(historico, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+# graficos que representam as movimentações do cliente/conta
+def gerar_grafico_saldos_gerais(contas: dict) -> str:
+    """Gráfico 1 (Pizza/Rosca): Distribuição de saldo por tipo de conta."""
+    if not contas:
+        return ""
+
+    totais = {"Conta Corrente": 0.0, "Conta Poupança": 0.0}
+    for conta in contas.values():
+        totais[TIPOS_VALIDOS[chave_tipo(conta)]] += float(conta.saldo)
+
+    if sum(totais.values()) == 0:
+        return ""
+
+    df = pd.DataFrame({
+        "Tipo de Conta": list(totais.keys()),
+        "Saldo": list(totais.values()),
+    })
+
+    fig = px.pie(
+        df, values="Saldo", names="Tipo de Conta",
+        title="Distribuição de Patrimônio no Banco",
+        color_discrete_sequence=["#4CAF50", "#2196F3"],
+        hole=0.3,
+    )
+    fig.update_layout(autosize=True)
+    return fig.to_html(full_html=False, include_plotlyjs="cdn")
+
+
+def gerar_grafico_movimentacao_mensal(numero_conta: str | None = None) -> str:
+    """Gráfico 2 (Barras): Entradas x Saídas por mês."""
+    historico = carregar_historico()
+    if numero_conta:
+        historico = [h for h in historico if h["conta"] == str(numero_conta)]
+
+    if not historico:
+        return ""
+
+    df = pd.DataFrame(historico)
+    df["Mês"] = pd.to_datetime(df["data"]).dt.strftime("%m/%Y")
+
+    tipos_entrada = {"deposito", "rendimento"}
+    df["Categoria"] = df["tipo"].apply(
+        lambda t: "Entradas (Depósitos/Rend.)" if t in tipos_entrada else "Saídas (Saques/Tarifas)"
+    )
+
+    df_agrupado = df.groupby(["Mês", "Categoria"], as_index=False)["valor"].sum()
+
+    fig = px.bar(
+        df_agrupado, x="Mês", y="valor", color="Categoria", barmode="group",
+        title="Movimentação Financeira Mensal",
+        labels={"valor": "Valor (R$)", "Mês": "Período"},
+        color_discrete_map={
+            "Entradas (Depósitos/Rend.)": "green",
+            "Saídas (Saques/Tarifas)": "red",
+        },
+    )
+    fig.update_layout(autosize=True)
+    return fig.to_html(full_html=False, include_plotlyjs="cdn")
+
+
+def gerar_grafico_evolucao_temporal(numero_conta: str | None = None) -> str:
+    """Gráfico 3 (Linhas): Evolução acumulada do saldo ao longo do tempo."""
+    historico = carregar_historico()
+    if numero_conta:
+        historico = [h for h in historico if h["conta"] == str(numero_conta)]
+
+    if not historico:
+        return ""
+
+    df = pd.DataFrame(historico)
+    df["data"] = pd.to_datetime(df["data"])
+
+    tipos_entrada = {"deposito", "rendimento"}
+    df["valor_sinal"] = df.apply(
+        lambda r: r["valor"] if r["tipo"] in tipos_entrada else -r["valor"], axis=1
+    )
+
+    df_diario = df.groupby("data", as_index=False)["valor_sinal"].sum().sort_values("data")
+    df_diario["Saldo Acumulado"] = df_diario["valor_sinal"].cumsum()
+
+    fig = px.line(
+        df_diario, x="data", y="Saldo Acumulado", markers=True,
+        title="Evolução do Saldo ao Longo do Tempo",
+        color_discrete_sequence=["purple"],
+    )
+    fig.update_layout(xaxis_title="Período", yaxis_title="Saldo (R$)", autosize=True)
+    return fig.to_html(full_html=False, include_plotlyjs="cdn")
 
 # --------------------------------------------------------------- persistência
 
