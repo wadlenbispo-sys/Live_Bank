@@ -281,7 +281,7 @@ def formatar_email(valor):
     return str(valor)
 
 
-# ------------------------------------------------- operações que as classes não têm
+# ------------------------------------------------- operações para as classes contacorrente e contapoupança
 
 def transferir(origem: contacorrente, valor: float, destino: Conta) -> dict:
     if valor > origem._saldo + origem.limite:
