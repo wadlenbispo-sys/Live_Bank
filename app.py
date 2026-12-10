@@ -19,7 +19,7 @@ from classes import (
 # oferecem (transferência, rendimento, resgate, vínculo conta→cliente e
 # gravação do cliente) é feito aqui.
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=str(Path(__file__).resolve().parent))
 app.secret_key = "troque-por-uma-chave-secreta"
 ARQUIVO = Path(__file__).with_name("dados_bancarios.json")
 
@@ -69,6 +69,25 @@ def somente_digitos(texto):
     return re.sub(r"\D", "", str(texto or ""))
 
 
+def validacao_cpf(cpf: str) -> bool:
+    digitos = somente_digitos(cpf)
+    if len(digitos) != 11 or digitos == digitos[0] * 11:
+        return False
+
+    for quantidade in (9, 10):
+        soma = sum(
+            int(digitos[indice]) * (quantidade + 1 - indice)
+            for indice in range(quantidade)
+        )
+        digito = (soma * 10) % 11
+        if digito == 10:
+            digito = 0
+        if digito != int(digitos[quantidade]):
+            return False
+
+    return True
+
+
 def chave_tipo(conta: Conta) -> str:
     """Converte a classe da conta na chave usada pelo app."""
     return "corrente" if isinstance(conta, contacorrente) else "poupanca"
@@ -86,10 +105,14 @@ def visao_conta(conta: Conta) -> dict:
         "saldo": conta.saldo,
     }
 
-def visao_agencias() -> dict:
+def visao_agencias(agencias: dict) -> dict:
     return {
-        codigo: {"codigo": codigo, "nome": info["nome"], "endereco": info["endereco"]}
-        for codigo, info in CODIGOS_AGENCIA.items()
+        codigo: {
+            "codigo": codigo,
+            "nome": agencia._nome,
+            "endereco": agencia._endereco,
+        }
+        for codigo, agencia in agencias.items()
     }
 
 
@@ -106,27 +129,41 @@ def conta_para_dicionario(conta: Conta) -> dict:
     dados = conta.converter_para_dicionario()
     dados["cliente_cpf"] = cpf_da_conta(conta)
     if isinstance(conta, contapoupanca):
-        dados["taxaRendimento"] = conta.taxa_mensal
+        dados["taxaRendimento"] = conta.taxa_rendimento
     return dados
-def carregar_historico() -> list:
-    try:
-        return json.loads(ARQUIVO_HISTORICO.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
+def transacoes_para_graficos(
+    contas: dict, numero_conta: str | None = None
+) -> list[dict]:
+    """Lê as transações já armazenadas nas contas e determina entradas e saídas."""
+    tipos_entrada = {
+        "DEPOSITO",
+        "DEPOSITO_INICIAL",
+        "RENDIMENTO",
+        "PIX_RECEBIDO",
+        "TRANSFERENCIA_RECEBIDA",
+    }
+    transacoes = []
 
+    for numero, conta in contas.items():
+        if numero_conta is not None and str(numero) != str(numero_conta):
+            continue
 
-def registrar_transacao(numero_conta: str, tipo_op: str, valor: float) -> None:
-    """Grava cada operação financeira com data para alimentar os gráficos."""
-    historico = carregar_historico()
-    historico.append({
-        "data": datetime.now().strftime("%Y-%m-%d"),
-        "conta": str(numero_conta),
-        "tipo": tipo_op,  # 'deposito', 'saque', 'rendimento', 'tarifa', 'resgate'
-        "valor": float(valor),
-    })
-    ARQUIVO_HISTORICO.write_text(
-        json.dumps(historico, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+        for transacao in conta.transacoes:
+            tipo = transacao.tipo.upper()
+            valor = float(transacao.valor)
+            valor_assinado = (
+                valor if tipo in tipos_entrada else -abs(valor)
+            )
+            if valor < 0:
+                valor_assinado = valor
+
+            transacoes.append({
+                "data": transacao.data,
+                "tipo": tipo,
+                "valor_assinado": valor_assinado,
+            })
+
+    return transacoes
 
 # graficos que representam as movimentações do cliente/conta
 def gerar_grafico_saldos_gerais(contas: dict) -> str:
@@ -138,7 +175,7 @@ def gerar_grafico_saldos_gerais(contas: dict) -> str:
     for conta in contas.values():
         totais[TIPOS_VALIDOS[chave_tipo(conta)]] += float(conta.saldo)
 
-    if sum(totais.values()) == 0:
+    if sum(totais.values()) <= 0 or any(saldo < 0 for saldo in totais.values()):
         return ""
 
     df = pd.DataFrame({
@@ -156,29 +193,34 @@ def gerar_grafico_saldos_gerais(contas: dict) -> str:
     return fig.to_html(full_html=False, include_plotlyjs="cdn")
 
 
-def gerar_grafico_movimentacao_mensal(numero_conta: str | None = None) -> str:
+def gerar_grafico_movimentacao_mensal(
+    contas: dict, numero_conta: str | None = None
+) -> str:
     """Gráfico 2 (Barras): Entradas x Saídas por mês."""
-    historico = carregar_historico()
-    if numero_conta:
-        historico = [h for h in historico if h["conta"] == str(numero_conta)]
-
-    if not historico:
+    transacoes = transacoes_para_graficos(contas, numero_conta)
+    if not transacoes:
         return ""
 
-    df = pd.DataFrame(historico)
-    df["Mês"] = pd.to_datetime(df["data"]).dt.strftime("%m/%Y")
-
-    tipos_entrada = {"deposito", "rendimento"}
-    df["Categoria"] = df["tipo"].apply(
-        lambda t: "Entradas (Depósitos/Rend.)" if t in tipos_entrada else "Saídas (Saques/Tarifas)"
+    df = pd.DataFrame(transacoes)
+    df["data"] = pd.to_datetime(df["data"])
+    df["Mês"] = df["data"].dt.to_period("M")
+    df["Categoria"] = df["valor_assinado"].apply(
+        lambda valor: "Entradas (Depósitos/Rend.)" if valor >= 0
+        else "Saídas (Saques/Tarifas)"
     )
+    df["Valor"] = df["valor_assinado"].abs()
 
-    df_agrupado = df.groupby(["Mês", "Categoria"], as_index=False)["valor"].sum()
+    df_agrupado = (
+        df.groupby(["Mês", "Categoria"], as_index=False)["Valor"]
+        .sum()
+        .sort_values("Mês")
+    )
+    df_agrupado["Mês"] = df_agrupado["Mês"].dt.to_timestamp()
 
     fig = px.bar(
-        df_agrupado, x="Mês", y="valor", color="Categoria", barmode="group",
+        df_agrupado, x="Mês", y="Valor", color="Categoria", barmode="group",
         title="Movimentação Financeira Mensal",
-        labels={"valor": "Valor (R$)", "Mês": "Período"},
+        labels={"Valor": "Valor (R$)", "Mês": "Período"},
         color_discrete_map={
             "Entradas (Depósitos/Rend.)": "green",
             "Saídas (Saques/Tarifas)": "red",
@@ -188,25 +230,30 @@ def gerar_grafico_movimentacao_mensal(numero_conta: str | None = None) -> str:
     return fig.to_html(full_html=False, include_plotlyjs="cdn")
 
 
-def gerar_grafico_evolucao_temporal(numero_conta: str | None = None) -> str:
+def gerar_grafico_evolucao_temporal(
+    contas: dict, numero_conta: str | None = None
+) -> str:
     """Gráfico 3 (Linhas): Evolução acumulada do saldo ao longo do tempo."""
-    historico = carregar_historico()
-    if numero_conta:
-        historico = [h for h in historico if h["conta"] == str(numero_conta)]
-
-    if not historico:
+    transacoes = transacoes_para_graficos(contas, numero_conta)
+    if not transacoes:
         return ""
 
-    df = pd.DataFrame(historico)
+    df = pd.DataFrame(transacoes)
     df["data"] = pd.to_datetime(df["data"])
-
-    tipos_entrada = {"deposito", "rendimento"}
-    df["valor_sinal"] = df.apply(
-        lambda r: r["valor"] if r["tipo"] in tipos_entrada else -r["valor"], axis=1
+    df_diario = (
+        df.groupby("data", as_index=False)["valor_assinado"]
+        .sum()
+        .sort_values("data")
     )
-
-    df_diario = df.groupby("data", as_index=False)["valor_sinal"].sum().sort_values("data")
-    df_diario["Saldo Acumulado"] = df_diario["valor_sinal"].cumsum()
+    contas_selecionadas = [
+        conta for numero, conta in contas.items()
+        if numero_conta is None or str(numero) == str(numero_conta)
+    ]
+    saldo_atual = sum(float(conta.saldo) for conta in contas_selecionadas)
+    saldo_inicial = saldo_atual - df_diario["valor_assinado"].sum()
+    df_diario["Saldo Acumulado"] = (
+        saldo_inicial + df_diario["valor_assinado"].cumsum()
+    )
 
     fig = px.line(
         df_diario, x="data", y="Saldo Acumulado", markers=True,
@@ -222,8 +269,18 @@ def converter_formato_antigo(lista_agencias: list) -> dict:
     """Converte o formato antigo (lista de agências com clientes e contas
     aninhados) para o formato atual (clientes, agencias e contas)."""
     clientes: dict = {}
+    agencias: dict = {}
     contas: dict = {}
     for agencia in lista_agencias:
+        codigo = str(agencia.get("numero", agencia.get("codigo", ""))).strip()
+        if codigo:
+            agencias[codigo] = {
+                "numero": codigo,
+                "nome": agencia.get("nome", ""),
+                "endereco": agencia.get("endereco", ""),
+                "clientes": [],
+            }
+
         for cli in agencia.get("clientes", []):
             cpf = somente_digitos(cli.get("cpf"))
             if not cpf:
@@ -239,7 +296,7 @@ def converter_formato_antigo(lista_agencias: list) -> dict:
                 if numero in contas:
                     continue
                 contas[numero] = {**conta, "cliente_cpf": cpf}
-    return {"clientes": clientes, "agencias": {}, "contas": contas}
+    return {"clientes": clientes, "agencias": agencias, "contas": contas}
 
 
 def carregar_dados() -> dict:
@@ -268,13 +325,35 @@ def carregar_dados() -> dict:
         for cpf, dados_cli in bruto["clientes"].items()
     }
 
-    # ajuste os argumentos ao __init__ real de Agencia
-    agencias_obj: dict[str, Agencia] = {
-    codigo: Agencia(codigo, info["nome"], info["endereco"], [])
-    for codigo, info in CODIGOS_AGENCIA.items()
-}
+    agencias_salvas = bruto["agencias"] or {
+        codigo: {
+            "numero": codigo,
+            "nome": info["nome"],
+            "endereco": info["endereco"],
+            "clientes": [],
+        }
+        for codigo, info in CODIGOS_AGENCIA.items()
+    }
+    agencias_obj: dict[str, Agencia] = {}
+    for codigo, info in agencias_salvas.items():
+        if not isinstance(info, dict):
+            raise ValueError(f"Dados inválidos para a agência {codigo}.")
+        codigo = str(info.get("numero", info.get("codigo", codigo))).strip()
+        nome = str(info.get("nome", "")).strip()
+        endereco = str(info.get("endereco", "")).strip()
+        if not codigo or not nome or not endereco:
+            raise ValueError(f"Dados incompletos para a agência {codigo or '(sem código)'}.")
+        agencias_obj[codigo] = Agencia(codigo, nome, endereco, [])
 
-    esperado = {c: a.converter_para_dicionario() for c, a in agencias_obj.items()}
+    esperado = {
+        codigo: {
+            "numero": agencia._numero,
+            "nome": agencia._nome,
+            "endereco": agencia._endereco,
+            "clientes": [],
+        }
+        for codigo, agencia in agencias_obj.items()
+    }
     if bruto["agencias"] != esperado:
         dados_migrados = True
 
@@ -285,7 +364,7 @@ def carregar_dados() -> dict:
                 del dados_conta[antiga]
                 dados_migrados = True
 
-        if dados_conta.get("agencia") not in CODIGOS_AGENCIA:
+        if dados_conta.get("agencia") not in agencias_obj:
             dados_conta["agencia"] = CODIGO_AGENCIA_PADRAO
             dados_migrados = True
 
@@ -433,42 +512,38 @@ def resgate_total(conta: contapoupanca) -> dict:
 # --------------------------------------------------------------------- rotas
 
 @app.route("/")
+@app.route("/inicio")
+def inicio():
+    return render_template("index.html", pagina_inicio=True)
+
+
 @app.route("/dashboard")
 @app.route("/Live-Bank")
 def index():
     dados = carregar_dados()
-    saldos_por_tipo = {
-        tipo: {"nome": nome, "quantidade": 0, "saldo": 0.0}
-        for tipo, nome in TIPOS_VALIDOS.items()
-    }
-
-    for conta in dados["contas"].values():
-        resumo = saldos_por_tipo[chave_tipo(conta)]
-        resumo["quantidade"] += 1
-        resumo["saldo"] += conta._saldo
-
-    for resumo in saldos_por_tipo.values():
-        resumo["saldo"] = round(resumo["saldo"], 2)
-        resumo["media"] = (
-        round(resumo["saldo"] / resumo["quantidade"], 2)
-        if resumo["quantidade"] > 0
-        else 0.0
-        )
+    saldos = [float(conta.saldo) for conta in dados["contas"].values()]
+    saldo_total = round(sum(saldos), 2)
 
     return render_template(
         "index.html",
         total_clientes=len(dados["clientes"]),
-        total_agencias=len(dados["agencias"]),
-        total_contas=len(dados["contas"]),
-        saldos_por_tipo=saldos_por_tipo,
+        total_contas=len(saldos),
+        saldo_total=saldo_total,
+        maior_saldo=max(saldos, default=0.0),
+        saldo_medio=round(saldo_total / len(saldos), 2) if saldos else 0.0,
+        pagina_inicio=False,
     )
 
 
 @app.route("/clientes")
 def clientes():
     dados = carregar_dados()
-    grafico_clientes = gerar_graficos_saldos_gerais(dados["contas"])
-    return render_template("clientes.html", clientes=carregar_dados()["clientes"], grafico_clientes=grafico_clientes)
+    grafico_clientes = gerar_grafico_saldos_gerais(dados["contas"])
+    return render_template(
+        "clientes.html",
+        clientes=dados["clientes"],
+        grafico_clientes=grafico_clientes,
+    )
 
 
 @app.route("/clientes/cadastrar", methods=["POST"])
@@ -482,12 +557,8 @@ def cadastrar_cliente():
         erro("Preencha nome, telefone e e-mail.")
         return redirect(url_for("clientes"))
 
-    if len(cpf) != 11:
-        erro("O CPF deve ter 11 dígitos.")
-        return redirect(url_for("clientes"))
-
-    if len(telefone) not in (10, 11):
-        erro("O telefone deve ter DDD e 10 ou 11 dígitos.")
+    if len(telefone) not in (8, 9):
+        erro("O telefone deve ter 8 ou 9 dígitos.")
         return redirect(url_for("clientes"))
 
     dados = carregar_dados()
@@ -519,18 +590,62 @@ def deletar_cliente(cpf):
 
 @app.route("/agencias")
 def agencias():
-    return render_template("agencias.html", agencias=visao_agencias())
+    dados = carregar_dados()
+    return render_template(
+        "agencias.html",
+        agencias=visao_agencias(dados["agencias"]),
+    )
+
+
+@app.route("/agencias/cadastrar", methods=["POST"])
+def cadastrar_agencia():
+    nome = request.form.get("nome", "").strip()
+    endereco = request.form.get("endereco", "").strip()
+
+    if not nome or not endereco:
+        erro("Preencha o nome e o endereço da agência.")
+        return redirect(url_for("agencias"))
+
+    dados = carregar_dados()
+    codigos_numericos = [
+        int(codigo)
+        for codigo in dados["agencias"]
+        if codigo.isdigit()
+    ]
+    proximo_codigo = max(codigos_numericos, default=0) + 1
+    codigo = f"{proximo_codigo:04d}"
+    while codigo in dados["agencias"]:
+        proximo_codigo += 1
+        codigo = f"{proximo_codigo:04d}"
+
+    dados["agencias"][codigo] = Agencia(codigo, nome, endereco, [])
+    salvar_dados(dados)
+    ok(f"Agência {codigo} cadastrada com sucesso!")
+    return redirect(url_for("agencias"))
 
 @app.route("/contas")
 def contas():
     dados = carregar_dados()
+    numero_filtro = request.args.get("numero_conta", "").strip().casefold()
+    cpf_filtro = somente_digitos(request.args.get("cpf"))
+    contas_visiveis = {}
+    for numero, conta in dados["contas"].items():
+        visao = visao_conta(conta)
+        if numero_filtro and numero_filtro not in str(numero).casefold():
+            continue
+        if cpf_filtro and cpf_filtro not in somente_digitos(visao["cliente_cpf"]):
+            continue
+        contas_visiveis[numero] = visao
+
     return render_template(
         "contas.html",
-        contas={numero: visao_conta(c) for numero, c in dados["contas"].items()},
+        contas=contas_visiveis,
         clientes=dados["clientes"],
-        agencias=visao_agencias(),
+        agencias=visao_agencias(dados["agencias"]),
         nomes=TIPOS_VALIDOS,
         permissoes=PERMISSOES,
+        numero_filtro=numero_filtro,
+        cpf_filtro=cpf_filtro,
     )
 
 
@@ -708,13 +823,15 @@ def relatorio():
     return render_template(
         "relatorio.html",
         clientes=dados["clientes"],
-        agencias=visao_agencias(),
+        agencias=visao_agencias(dados["agencias"]),
         registros=registros,
         total_geral=total_geral,
         total_contas=len(todos_saldos),
         maior_geral=max(todos_saldos, default=0),
         menor_geral=min(todos_saldos, default=0),
         media_geral=round(total_geral / len(todos_saldos), 2) if todos_saldos else 0,
+        grafico_movimentacao=gerar_grafico_movimentacao_mensal(dados["contas"]),
+        grafico_evolucao=gerar_grafico_evolucao_temporal(dados["contas"]),
     )
 
 
