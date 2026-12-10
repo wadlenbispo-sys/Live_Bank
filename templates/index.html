@@ -1,23 +1,49 @@
 {% extends "base.html" %}
-{% block titulo %}Início - Live Bank{% endblock %}
+{% block titulo %}{{ "Início" if pagina_inicio else "Dashboard" }} - Live Bank{% endblock %}
 
 {% block conteudo %}
+{% if pagina_inicio %}
 <section class="hero">
-  <h1>Live Bank</h1>
-  <p>Oi! Seja bem-vindo ao Live Bank! Aqui você pode gerenciar todos os seus clientes e contas de forma simples e eficiente.</p>
+  <h1>Bem-vindo ao Live Bank</h1>
+  <p>Gerencie clientes, agências e contas em um só lugar.</p>
 </section>
 
 <section class="guia">
-  <h2>Como usar o programa</h2>
+  <h2>Como começar</h2>
   <ol>
-    <li><strong>Cadastre os clientes.</strong> Abra <em>Clientes</em> e preencha nome, CPF (11 dígitos), telefone com DDD e e-mail.</li>
-    <li><strong>Consulte as agências.</strong> Em <em>Agências</em> estão as unidades disponíveis para vincular às contas.</li>
-    <li><strong>Abra uma conta.</strong> Em <em>Contas</em>, use "Cadastrar nova conta": escolha o tipo (corrente ou poupança), o cliente, a agência, informe o número da conta e, se quiser, o saldo inicial.</li>
-    <li><strong>Faça operações.</strong> Na tabela de contas há depósito e saque para todas; transferência, PIX e cobrança de tarifa para contas correntes; rendimento e resgate total para contas poupança.</li>
-    <li><strong>Acompanhe os resultados.</strong> Volte a este painel para ver os totais, ou abra <em>Relatório</em> para os saldos detalhados por tipo.</li>
+    <li>Cadastre os clientes na página <em>Clientes</em>.</li>
+    <li>Consulte as agências disponíveis ou cadastre uma nova em <em>Agências</em>.</li>
+    <li>Abra contas para os clientes na página <em>Contas</em>.</li>
+    <li>Acompanhe os indicadores financeiros no <em>Dashboard</em>.</li>
   </ol>
-  <div class="dica">
-    <strong>Dicas:</strong> use vírgula ou ponto nos valores (ex.: 150,50). Para excluir uma conta ou cliente, use o botão de exclusão da respectiva tela; a ação não pode ser desfeita.
-  </div>
 </section>
+{% else %}
+<section class="hero">
+  <h1>Dashboard financeiro</h1>
+  <p>Análise geral dos clientes, contas e saldos do banco.</p>
+</section>
+
+<section class="cards" aria-label="Indicadores financeiros do banco">
+  <article class="card">
+    <h3>Clientes cadastrados</h3>
+    <p class="valor">{{ total_clientes }}</p>
+  </article>
+  <article class="card">
+    <h3>Contas cadastradas</h3>
+    <p class="valor">{{ total_contas }}</p>
+  </article>
+  <article class="card">
+    <h3>Saldo total</h3>
+    <p class="valor">{{ saldo_total|moeda }}</p>
+  </article>
+  <article class="card">
+    <h3>Maior saldo em conta</h3>
+    <p class="valor">{{ maior_saldo|moeda }}</p>
+  </article>
+  <article class="card">
+    <h3>Saldo médio por conta</h3>
+    <p class="valor">{{ saldo_medio|moeda }}</p>
+  </article>
+</section>
+{% endif %}
 {% endblock %}
