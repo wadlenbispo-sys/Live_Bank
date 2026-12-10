@@ -18,6 +18,28 @@
   <div class="card"><h3>Saldo médio</h3><div class="valor">{{ media_geral|moeda }}</div></div>
 </div>
 
+<section class="painel" aria-labelledby="graficos-movimentacao">
+  <h2 id="graficos-movimentacao">Movimentação financeira</h2>
+  {% if grafico_movimentacao %}
+    <div class="grafico-wrap" style="width: 100%; overflow-x: auto;">
+      {{ grafico_movimentacao | safe }}
+    </div>
+  {% else %}
+    <p class="vazio">Ainda não há movimentações para exibir.</p>
+  {% endif %}
+</section>
+
+<section class="painel" aria-labelledby="grafico-evolucao">
+  <h2 id="grafico-evolucao">Evolução do saldo</h2>
+  {% if grafico_evolucao %}
+    <div class="grafico-wrap" style="width: 100%; overflow-x: auto;">
+      {{ grafico_evolucao | safe }}
+    </div>
+  {% else %}
+    <p class="vazio">Ainda não há movimentações para exibir.</p>
+  {% endif %}
+</section>
+
 <h2 class="centro">Resumo por tipo de conta</h2>
 <table>
   <thead>
