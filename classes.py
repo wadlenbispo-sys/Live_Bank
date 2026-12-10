@@ -1,3 +1,4 @@
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -186,7 +187,7 @@ class Conta(ABC):
                 titular=cliente,
                 saldo=dados["saldo"],
                 agencia=dados.get("agencia", "0001"),
-                taxa_mensal=dados.get("taxaRendimento", 0.006),
+                taxa_rendimento=dados.get("taxaRendimento", 0.005),
                 transacoes=transacoes,
             )
         raise ValueError(f"Tipo de conta desconhecido: {dados['tipo']}")
@@ -281,7 +282,7 @@ class contapoupanca(Conta):
         transacoes: list[Transacao] | None = None,
     ):
         super().__init__(numero, titular, saldo, agencia, transacoes)
-        self._rendimento = float(taxa_mensal)
+        self._rendimento = float(taxa_rendimento)
 
     @property
     def taxa_rendimento(self) -> float:
@@ -290,6 +291,15 @@ class contapoupanca(Conta):
     @taxa_rendimento.setter
     def taxa_rendimento(self, valor: float):
         self._rendimento = float(valor)
+
+    def consulta_projecao_rendimento(self, meses: int) -> float:
+        """Retorna o saldo projetado com juros compostos mensais."""
+        if isinstance(meses, bool) or not isinstance(meses, int):
+            raise TypeError("O número de meses deve ser um inteiro.")
+        if meses < 0:
+            raise ValueError("O número de meses não pode ser negativo.")
+
+        return round(self.saldo * (1 + self.taxa_rendimento) ** meses, 2)
 
     @property
     def tipo(self) -> str:
