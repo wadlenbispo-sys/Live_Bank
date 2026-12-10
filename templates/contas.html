@@ -4,6 +4,20 @@
 {% block conteudo %}
 <h1>Contas</h1>
 
+<section class="painel" aria-labelledby="buscar-contas">
+  <h2 id="buscar-contas">Buscar contas</h2>
+  <form method="get" action="{{ url_for('contas') }}" class="form-grid">
+    <label>Número da conta
+      <input type="search" name="numero_conta" value="{{ numero_filtro }}" placeholder="Digite o número">
+    </label>
+    <label>CPF do titular
+      <input type="search" name="cpf" value="{{ cpf_filtro }}" inputmode="numeric" placeholder="Digite o CPF">
+    </label>
+    <button type="submit">Buscar</button>
+    <a href="{{ url_for('contas') }}">Limpar busca</a>
+  </form>
+</section>
+
 <details class="card" style="margin-bottom:24px">
   <summary><strong>Cadastrar nova conta</strong></summary>
   <form method="post" action="{{ url_for('cadastrar_conta') }}" class="form-grid">
@@ -42,7 +56,7 @@
 <table>
   <thead>
     <tr>
-      <th>Número</th><th>Tipo</th><th>Titular</th>
+      <th>Número</th><th>Tipo</th><th>Titular</th><th>CPF</th>
       <th>Agência</th><th>Saldo</th><th>Operações</th>
     </tr>
   </thead>
@@ -55,6 +69,7 @@
       <td>
         {% if c.cliente_cpf in clientes %}{{ clientes[c.cliente_cpf].nome }}{% else %}-{% endif %}
       </td>
+      <td>{{ c.cliente_cpf|cpf if c.cliente_cpf else "-" }}</td>
       <td>{{ c.agencia_codigo }}</td>
       <td>{{ c.saldo|moeda }}</td>
       <td>
@@ -115,6 +130,12 @@
   </tbody>
 </table>
 {% else %}
-<p class="vazio">Nenhuma conta encontrada.</p>
+<p class="vazio">
+  {% if numero_filtro or cpf_filtro %}
+    Nenhuma conta corresponde à busca.
+  {% else %}
+    Nenhuma conta cadastrada.
+  {% endif %}
+</p>
 {% endif %}
 {% endblock %}
