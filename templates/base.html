@@ -6,13 +6,13 @@
   <title>{% block titulo %}Live Bank{% endblock %}</title>
   <style>
     :root {
-      --c60: #719fcc;   /* 60% - dominante */
-      --c30: #3c73e8;   /* 30% - secundária */
-      --c10: #ff7518;   /* 10% - destaque */
-      --texto: #0f2747;
-      --texto-suave: #35506f;
-      --superficie: rgba(255, 255, 255, .92);
-      --borda: rgba(15, 39, 71, .12);
+      --c60: #eaf2fb;
+      --c30: #1d4ed8;
+      --c10: #f97316;
+      --texto: #102a43;
+      --texto-suave: #334e68;
+      --superficie: rgba(255, 255, 255, .97);
+      --borda: rgba(16, 42, 67, .16);
     }
 
     * { box-sizing: border-box; }
@@ -74,7 +74,8 @@
 </head>
 <body>
   <nav>
-    <a href="{{ url_for('index') }}" class="{{ 'ativo' if request.endpoint == 'index' }}">Início</a>
+    <a href="{{ url_for('inicio') }}" class="{{ 'ativo' if request.endpoint == 'inicio' }}">Início</a>
+    <a href="{{ url_for('index') }}" class="{{ 'ativo' if request.endpoint == 'index' }}">Dashboard</a>
     <a href="{{ url_for('clientes') }}" class="{{ 'ativo' if request.endpoint == 'clientes' }}">Clientes</a>
     <a href="{{ url_for('agencias') }}" class="{{ 'ativo' if request.endpoint == 'agencias' }}">Agências</a>
     <a href="{{ url_for('contas') }}" class="{{ 'ativo' if request.endpoint == 'contas' }}">Contas</a>
