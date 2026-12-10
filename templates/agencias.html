@@ -2,20 +2,31 @@
 {% block titulo %}Agência{% endblock %}
 {% block conteudo %}
 <h1>Agência</h1>
-<p class="subtitle">Esta agência atende todos os clientes e contas.</p>
+<p class="subtitle">Cadastre e consulte as agências disponíveis para as contas.</p>
 
-<section class="painel" aria-labelledby="agencia-unica">
-    <h2 id="agencia-unica">Agência única</h2>
+<section class="painel" aria-labelledby="nova-agencia">
+    <h2 id="nova-agencia">Nova agência</h2>
+    <form class="form-grid" method="post" action="{{ url_for('cadastrar_agencia') }}">
+        <label>Nome <input name="nome" required></label>
+        <label>Endereço <input name="endereco" required></label>
+        <button type="submit">Cadastrar agência</button>
+    </form>
+    <p>O código da agência será gerado automaticamente.</p>
+</section>
+
+<section class="painel" aria-labelledby="lista-agencias">
+    <h2 id="lista-agencias">Agências cadastradas</h2>
     <div class="tabela-wrap">
         <table>
             <thead>
-                <tr><th scope="col">Código</th><th scope="col">Endereco</th></tr>
+                <tr><th scope="col">Código</th><th scope="col">Nome</th><th scope="col">Endereço</th></tr>
             </thead>
             <tbody>
                 {% for codigo, ag in agencias.items() %}
                     <tr>
                         <td>{{ codigo }}</td>
                         <td>{{ ag.nome }}</td>
+                        <td>{{ ag.endereco }}</td>
                     </tr>
                 {% endfor %}
             </tbody>
