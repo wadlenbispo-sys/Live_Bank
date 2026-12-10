@@ -9,7 +9,7 @@
     <form class="campos" method="post" action="{{ url_for('cadastrar_cliente') }}">
         <label>Nome <input name="nome" required></label>
         <label>CPF <input name="cpf" inputmode="numeric" placeholder="somente números" required></label>
-        <label>Telefone <input name="telefone" inputmode="numeric" placeholder="somente números" required></label>
+        <label>Telefone <input name="telefone" inputmode="numeric" placeholder="8 ou 9 dígitos" required></label>
         <label>Email <input name="email" type="email" required></label>
         <button type="submit">Cadastrar cliente</button>
     </form>
@@ -53,4 +53,5 @@
     {% endif %}
 </section>
 {% endblock %}
+
 
