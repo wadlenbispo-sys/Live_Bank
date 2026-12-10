@@ -1,0 +1,54 @@
+import pytest
+
+from classes import Conta, contapoupanca
+
+
+def test_projection_calculates_compound_monthly_interest_without_changing_balance():
+    conta = contapoupanca(numero="P-1", saldo=1000.0, taxa_rendimento=0.005)
+
+    assert conta.consulta_projecao_rendimento(0) == 1000.0
+    assert conta.consulta_projecao_rendimento(12) == 1061.68
+    assert conta.saldo == 1000.0
+
+
+@pytest.mark.parametrize(
+    ("meses", "erro"),
+    [
+        (-1, ValueError),
+        (1.5, TypeError),
+        (True, TypeError),
+    ],
+)
+def test_projection_rejects_invalid_months(meses, erro):
+    conta = contapoupanca(numero="P-1", saldo=1000.0)
+
+    with pytest.raises(erro):
+        conta.consulta_projecao_rendimento(meses)
+
+
+def test_deserialization_uses_the_rate_saved_for_that_account():
+    conta = Conta.de_dicionario(
+        {
+            "tipo": "ContaPoupanca",
+            "numero": "P-1",
+            "saldo": 1000.0,
+            "taxaRendimento": 0.01,
+        }
+    )
+
+    assert conta.taxa_rendimento == 0.01
+    assert conta.consulta_projecao_rendimento(2) == 1020.1
+    assert conta.converter_para_dicionario()["taxaRendimento"] == 0.01
+
+
+def test_deserialization_uses_default_rate_when_missing():
+    conta = Conta.de_dicionario(
+        {
+            "tipo": "ContaPoupanca",
+            "numero": "P-1",
+            "saldo": 1000.0,
+        }
+    )
+
+    assert conta.taxa_rendimento == 0.005
+    assert conta.consulta_projecao_rendimento(1) == 1005.0
